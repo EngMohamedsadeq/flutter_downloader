@@ -1,3 +1,9 @@
+## Unreleased
+
+- Migrate Android plugin build to Built-in Kotlin for AGP 9 / Gradle 9 compatibility while preserving AGP 8 support
+- Bump minimum Flutter SDK constraint to `>=3.44.0`
+- Update Java/Kotlin compilation target to Java 17 and `ktlint-gradle` to `14.2.0`
+
 ## 1.12.1
 
 - Security update for Android (#1022)
