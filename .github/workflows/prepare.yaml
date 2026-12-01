@@ -49,7 +49,7 @@ jobs:
 
       - name: ktlint check
         working-directory: example/android
-        run: ./gradlew flutter_downloader:ktlintCheck
+        run: ./gradlew flutter_downloader_compat:ktlintCheck
 
       - name: flutter pub get (example app)
         working-directory: ./example

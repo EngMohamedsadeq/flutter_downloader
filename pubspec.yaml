@@ -1,9 +1,8 @@
-name: flutter_downloader
-description: Powerful plugin making it easy to download files.
-version: 1.12.1
-repository: https://github.com/fluttercommunity/flutter_downloader
-issue_tracker: https://github.com/fluttercommunity/flutter_downloader/issues
-maintainer: Salma (@salmaahhmed)
+name: flutter_downloader_compat
+description: A Flutter plugin for background file downloads on Android and iOS, with support for AGP 9 and Built-in Kotlin.
+version: 1.0.0
+repository: https://github.com/EngMohamedsadeq/flutter_downloader/tree/pub-release
+issue_tracker: https://github.com/EngMohamedsadeq/flutter_downloader/issues
 
 flutter:
   plugin:

@@ -7,7 +7,7 @@ import 'dart:io';
 import 'dart:ui';
 
 import 'package:flutter/services.dart';
-import 'package:flutter_downloader/src/exceptions.dart';
+import 'package:flutter_downloader_compat/src/exceptions.dart';
 
 import 'callback_dispatcher.dart';
 import 'models.dart';
@@ -48,7 +48,7 @@ class FlutterDownloader {
   }) async {
     assert(
       !_initialized,
-      'plugin flutter_downloader has already been initialized',
+      'plugin flutter_downloader_compat has already been initialized',
     );
 
     _debug = debug;
@@ -104,7 +104,7 @@ class FlutterDownloader {
     bool allowCellular = true,
     int timeout = 15000,
   }) async {
-    assert(_initialized, 'plugin flutter_downloader is not initialized');
+    assert(_initialized, 'plugin flutter_downloader_compat is not initialized');
     assert(Directory(savedDir).existsSync(), 'savedDir does not exist');
 
     try {
@@ -139,7 +139,7 @@ class FlutterDownloader {
 
   /// Loads all tasks from SQLite database.
   static Future<List<DownloadTask>?> loadTasks() async {
-    assert(_initialized, 'plugin flutter_downloader is not initialized');
+    assert(_initialized, 'plugin flutter_downloader_compat is not initialized');
 
     try {
       final result = await _channel.invokeMethod<List<dynamic>>('loadTasks');
@@ -194,7 +194,7 @@ class FlutterDownloader {
   static Future<List<DownloadTask>?> loadTasksWithRawQuery({
     required String query,
   }) async {
-    assert(_initialized, 'plugin flutter_downloader is not initialized');
+    assert(_initialized, 'plugin flutter_downloader_compat is not initialized');
 
     try {
       final result = await _channel.invokeMethod<List<dynamic>>(
@@ -232,7 +232,7 @@ class FlutterDownloader {
 
   /// Cancels download task with id [taskId].
   static Future<void> cancel({required String taskId}) async {
-    assert(_initialized, 'plugin flutter_downloader is not initialized');
+    assert(_initialized, 'plugin flutter_downloader_compat is not initialized');
 
     try {
       await _channel.invokeMethod<void>('cancel', {'task_id': taskId});
@@ -243,7 +243,7 @@ class FlutterDownloader {
 
   /// Cancels all enqueued and running download tasks.
   static Future<void> cancelAll() async {
-    assert(_initialized, 'plugin flutter_downloader is not initialized');
+    assert(_initialized, 'plugin flutter_downloader_compat is not initialized');
 
     try {
       return await _channel.invokeMethod('cancelAll');
@@ -255,7 +255,7 @@ class FlutterDownloader {
   /// Pauses a running download task with id [taskId].
   ///
   static Future<void> pause({required String taskId}) async {
-    assert(_initialized, 'plugin flutter_downloader is not initialized');
+    assert(_initialized, 'plugin flutter_downloader_compat is not initialized');
 
     try {
       return await _channel.invokeMethod('pause', {'task_id': taskId});
@@ -273,7 +273,7 @@ class FlutterDownloader {
     bool requiresStorageNotLow = true,
     int timeout = 15000,
   }) async {
-    assert(_initialized, 'plugin flutter_downloader is not initialized');
+    assert(_initialized, 'plugin flutter_downloader_compat is not initialized');
 
     try {
       return await _channel.invokeMethod('resume', {
@@ -303,7 +303,7 @@ class FlutterDownloader {
     bool requiresStorageNotLow = true,
     int timeout = 15000,
   }) async {
-    assert(_initialized, 'plugin flutter_downloader is not initialized');
+    assert(_initialized, 'plugin flutter_downloader_compat is not initialized');
 
     try {
       return await _channel.invokeMethod('retry', {
@@ -330,7 +330,7 @@ class FlutterDownloader {
     required String taskId,
     bool shouldDeleteContent = false,
   }) async {
-    assert(_initialized, 'plugin flutter_downloader is not initialized');
+    assert(_initialized, 'plugin flutter_downloader_compat is not initialized');
 
     try {
       return await _channel.invokeMethod('remove', {
@@ -351,7 +351,7 @@ class FlutterDownloader {
   /// - There must be at least 1 application that can read the files of type of
   ///   the file.
   static Future<bool> open({required String taskId}) async {
-    assert(_initialized, 'plugin flutter_downloader is not initialized');
+    assert(_initialized, 'plugin flutter_downloader_compat is not initialized');
 
     bool? result;
     try {
@@ -417,7 +417,7 @@ class FlutterDownloader {
     DownloadCallback callback, {
     int step = 10,
   }) async {
-    assert(_initialized, 'plugin flutter_downloader is not initialized');
+    assert(_initialized, 'plugin flutter_downloader_compat is not initialized');
 
     final callbackHandle = PluginUtilities.getCallbackHandle(callback);
     assert(

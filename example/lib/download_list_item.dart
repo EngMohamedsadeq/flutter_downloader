@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_downloader/flutter_downloader.dart';
+import 'package:flutter_downloader_compat/flutter_downloader_compat.dart';
 import 'package:flutter_downloader_example/home_page.dart';
 
 class DownloadListItem extends StatelessWidget {

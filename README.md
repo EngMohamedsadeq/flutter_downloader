@@ -1,56 +1,187 @@
-[![flutter_community][fluttercommunity_badge]][fluttercommunity_link]
 
-# Flutter Downloader
+# Flutter Downloader Compat
 
-[![flutter_downloader on pub.dev][pub_badge]][pub_link]
+[![Pub Version](https://img.shields.io/pub/v/flutter_downloader_compat.svg)](https://pub.dev/packages/flutter_downloader_compat)
+[![License](https://img.shields.io/badge/license-BSD--3--Clause-blue.svg)](LICENSE)
 
-A plugin for creating and managing download tasks. Supports iOS and Android.
+A Flutter plugin for creating and managing background download tasks on Android
+and iOS, updated for compatibility with modern Android build tools.
 
-This plugin is using [`WorkManager`][work_manager] on Android and
-[`NSURLSessionDownloadTask`][url_session_download_task] on iOS to run download
-tasks in background.
+This package is an independent fork of
+[flutter_downloader](https://github.com/fluttercommunity/flutter_downloader),
+based on version `1.12.1`.
 
-### _Development note_:
+It uses [WorkManager][work_manager] on Android and
+[NSURLSessionDownloadTask][url_session_download_task] on iOS to manage
+background download tasks.
 
-_The changes of external storage APIs in Android 11 cause some problems with the
-current implementation. I decide to re-design this plugin with new strategy to
-manage download file location. It is still in triage and discussion in this
-[PR](https://github.com/fluttercommunity/flutter_downloader/pull/550). It is
-very appreciated to have contribution and feedback from Flutter developer to get
-better design for the plugin._
+## Why this fork?
 
-# Past Versions and SQL Injection Vulnerabilities
+This fork focuses on maintaining compatibility with modern Flutter and Android
+development environments while preserving the original download functionality
+and public API.
 
-In previous versions of this package, there were known vulnerabilities related to SQL injection. SQL injection is a type of security vulnerability that can allow malicious users to manipulate SQL queries executed by an application, potentially leading to unauthorized access or manipulation of the database.
+### Compatibility improvements
 
-It is strongly recommended to upgrade to the latest version of this package to ensure that your application is not exposed to SQL injection vulnerabilities. The latest version contains the necessary security improvements and patches to mitigate such risks.
+- Android Gradle Plugin (AGP) 9 compatibility.
+- Gradle 9 compatibility.
+- Support for Built-in Kotlin.
+- Retained compatibility configuration for AGP 8.
+- Java 17 and Kotlin JVM 17 compilation targets.
+- Updated `ktlint-gradle` to `14.2.0`.
+- Minimum Flutter SDK requirement of `3.44.0`.
+
+The original plugin classes, download mechanisms, database structure,
+notification resources, and native platform identifiers are retained.
+
+Android build compatibility has been tested in the development environment.
+The AGP 8 compatibility configuration and iOS integration require additional
+testing for this release.
+
+## Features
+
+- Background file downloads.
+- Download progress tracking.
+- Pause and resume downloads.
+- Retry failed downloads.
+- Cancel individual or all download tasks.
+- Persistent download task storage using SQLite.
+- Download notifications on Android.
+- Open downloaded files.
+- Custom HTTP request headers.
+- Configurable concurrent download tasks.
+- Localized download notifications.
+- Background isolate callbacks.
+
+## Requirements
+
+| Requirement | Version |
+| --- | --- |
+| Flutter | 3.44.0 or later |
+| Dart | >=3.6.0 <4.0.0 |
+| Java | 17 |
+| Platforms | Android and iOS |
+
+The effective Dart SDK requirement also depends on the Flutter SDK being used.
+
+## Installation
+
+Add the package to your `pubspec.yaml`:
+
+```yaml
+dependencies:
+  flutter_downloader_compat: ^1.0.0
+```
+
+Or install it using:
+
+```bash
+flutter pub add flutter_downloader_compat
+```
+
+Then run:
+
+```bash
+flutter pub get
+```
+
+## Migrating from flutter_downloader
+
+Remove the original dependency:
+
+```yaml
+flutter_downloader: ^1.12.1
+```
+
+Replace it with:
+
+```yaml
+flutter_downloader_compat: ^1.0.0
+```
+
+Update your Dart imports:
+
+Before:
+
+```dart
+import 'package:flutter_downloader/flutter_downloader.dart';
+```
+
+After:
+
+```dart
+import 'package:flutter_downloader_compat/flutter_downloader_compat.dart';
+```
+
+The `FlutterDownloader` class and its existing public methods remain unchanged.
+
+For iOS projects using Swift, also update the native module import:
+
+```swift
+import flutter_downloader_compat
+```
+
+Do not install both packages in the same application, as they share native
+plugin identifiers and communication channels.
+
+## Security
+
+This fork is based on `flutter_downloader` version `1.12.1`, which includes
+security updates from the original project.
+
+Older versions of the original package had known SQL injection vulnerabilities.
+The upstream security fixes are retained in this fork.
+
+Security recommendations:
+
+- Prefer HTTPS download URLs.
+- Keep SSL certificate verification enabled.
+- Do not use untrusted input to construct raw SQL queries.
+- Avoid exposing sensitive HTTP headers or authentication tokens in logs.
+- Request only the permissions required by your application.
+
+This package has not undergone an independent security audit.
+
+## Android storage considerations
+
+Android 11 introduced changes to external storage access and scoped storage.
+
+The original implementation may have limitations when accessing or saving
+files in certain storage locations on newer Android versions.
+
+For historical discussions about storage improvements, see the original
+[upstream pull request](https://github.com/fluttercommunity/flutter_downloader/pull/550).
 
 ## iOS integration
 
-### Required configuration:
+### Required configuration
 
-The following steps require to open your `ios` project in Xcode.
+Open your application's iOS project in Xcode.
 
-1. Enable background mode.
+#### 1. Enable background mode
 
 <img width="512"
 src="https://github.com/hnvn/flutter_downloader/blob/master/screenshot/enable_background_mode.png?raw=true"/>
 
-2. Add `sqlite` library.
+#### 2. Add the SQLite library
 
 <p>
-    <img width="512" src="https://github.com/hnvn/flutter_downloader/blob/master/screenshot/add_sqlite_1.png?raw=true" />
-</p>
-<p style="margin-top:30;">
-    <img width="512" src="https://github.com/hnvn/flutter_downloader/blob/master/screenshot/add_sqlite_2.png?raw=true" />
+  <img width="512"
+  src="https://github.com/hnvn/flutter_downloader/blob/master/screenshot/add_sqlite_1.png?raw=true"/>
 </p>
 
-3. Configure `AppDelegate`:
+<p>
+  <img width="512"
+  src="https://github.com/hnvn/flutter_downloader/blob/master/screenshot/add_sqlite_2.png?raw=true"/>
+</p>
+
+#### 3. Configure AppDelegate
 
 Objective-C:
 
 ```objective-c
-/// AppDelegate.h
+// AppDelegate.h
+
 #import <Flutter/Flutter.h>
 #import <UIKit/UIKit.h>
 
@@ -61,28 +192,33 @@ Objective-C:
 
 ```objective-c
 // AppDelegate.m
+
 #include "AppDelegate.h"
 #include "GeneratedPluginRegistrant.h"
-#include "FlutterDownloaderPlugin.h"
+#import <flutter_downloader_compat/FlutterDownloaderPlugin.h>
 
 @implementation AppDelegate
 
 void registerPlugins(NSObject<FlutterPluginRegistry>* registry) {
-  if (![registry hasPlugin:@"FlutterDownloaderPlugin"]) {
-     [FlutterDownloaderPlugin registerWithRegistrar:[registry registrarForPlugin:@"FlutterDownloaderPlugin"]];
-  }
+    if (![registry hasPlugin:@"FlutterDownloaderPlugin"]) {
+        [FlutterDownloaderPlugin registerWithRegistrar:
+            [registry registrarForPlugin:@"FlutterDownloaderPlugin"]];
+    }
 }
 
 - (BOOL)application:(UIApplication *)application
     didFinishLaunchingWithOptions:(NSDictionary *)launchOptions {
-  [GeneratedPluginRegistrant registerWithRegistry:self];
-  [FlutterDownloaderPlugin setPluginRegistrantCallback:registerPlugins];
-  // Override point for customization after application launch.
-  return [super application:application didFinishLaunchingWithOptions:launchOptions];
+
+    [GeneratedPluginRegistrant registerWithRegistry:self];
+
+    [FlutterDownloaderPlugin
+        setPluginRegistrantCallback:registerPlugins];
+
+    return [super application:application
+        didFinishLaunchingWithOptions:launchOptions];
 }
 
 @end
-
 ```
 
 Or Swift:
@@ -90,103 +226,108 @@ Or Swift:
 ```swift
 import UIKit
 import Flutter
-import flutter_downloader
+import flutter_downloader_compat
 
 @UIApplicationMain
 @objc class AppDelegate: FlutterAppDelegate {
-  override func application(
-    _ application: UIApplication,
-    didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
-  ) -> Bool {
-    GeneratedPluginRegistrant.register(with: self)
-    FlutterDownloaderPlugin.setPluginRegistrantCallback(registerPlugins)
-    return super.application(application, didFinishLaunchingWithOptions: launchOptions)
-  }
-}
+    override func application(
+        _ application: UIApplication,
+        didFinishLaunchingWithOptions launchOptions:
+            [UIApplication.LaunchOptionsKey: Any]?
+    ) -> Bool {
+        GeneratedPluginRegistrant.register(with: self)
 
-private func registerPlugins(registry: FlutterPluginRegistry) {
-    if (!registry.hasPlugin("FlutterDownloaderPlugin")) {
-       FlutterDownloaderPlugin.register(with: registry.registrar(forPlugin: "FlutterDownloaderPlugin")!)
+        FlutterDownloaderPlugin.setPluginRegistrantCallback(registerPlugins)
+
+        return super.application(
+            application,
+            didFinishLaunchingWithOptions: launchOptions
+        )
     }
 }
 
+private func registerPlugins(registry: FlutterPluginRegistry) {
+    if !registry.hasPlugin("FlutterDownloaderPlugin") {
+        FlutterDownloaderPlugin.register(
+            with: registry.registrar(
+                forPlugin: "FlutterDownloaderPlugin"
+            )!
+        )
+    }
+}
 ```
 
-### Optional configuration:
+### Optional configuration
 
-- **Support HTTP request:** if you want to download file with HTTP request, you
-  need to disable Apple Transport Security (ATS) feature. There're two options:
+#### HTTP requests
 
-1. Disable ATS for a specific domain only: (add the following code to your
-   `Info.plist` file)
+HTTPS is strongly recommended.
+
+If your application must download files from an HTTP server, configure an
+App Transport Security (ATS) exception for that specific domain in
+`Info.plist`:
 
 ```xml
 <key>NSAppTransportSecurity</key>
 <dict>
-  <key>NSExceptionDomains</key>
-  <dict>
-    <key>www.yourserver.com</key>
+    <key>NSExceptionDomains</key>
     <dict>
-      <!-- add this key to enable subdomains such as sub.yourserver.com -->
-      <key>NSIncludesSubdomains</key>
-      <true/>
-      <!-- add this key to allow standard HTTP requests, thus negating the ATS -->
-      <key>NSTemporaryExceptionAllowsInsecureHTTPLoads</key>
-      <true/>
-      <!-- add this key to specify the minimum TLS version to accept -->
-      <key>NSTemporaryExceptionMinimumTLSVersion</key>
-      <string>TLSv1.1</string>
+        <key>example.com</key>
+        <dict>
+            <key>NSIncludesSubdomains</key>
+            <true/>
+            <key>NSExceptionAllowsInsecureHTTPLoads</key>
+            <true/>
+        </dict>
     </dict>
-  </dict>
 </dict>
 ```
 
-2. Completely disable ATS. Add the following to your `Info.plist` file)
+Replace `example.com` with your server's domain.
+
+Avoid disabling ATS globally or reducing the minimum TLS version.
+ATS exceptions may require justification during App Store review.
+
+#### Configure maximum concurrent download tasks
+
+The plugin allows three concurrent download tasks by default.
+
+To change this limit, add the following configuration to `Info.plist`:
 
 ```xml
-<key>NSAppTransportSecurity</key>
-<dict>
-    <key>NSAllowsArbitraryLoads</key><true/>
-</dict>
-```
-
-- **Configure maximum number of concurrent tasks:** the plugin allows 3 download
-  tasks running at a moment by default (if you enqueue more than 3 tasks,
-  there're only 3 tasks running, other tasks are put in pending state). You can
-  change this number by adding the following code to your `Info.plist` file.
-
-```xml
-<!-- changes this number to configure the maximum number of concurrent tasks -->
 <key>FDMaximumConcurrentTasks</key>
 <integer>5</integer>
 ```
 
-- **Localize notification messages:** the plugin will send a notification
-  message to notify user in case all files are downloaded while your application
-  is not running in foreground. This message is English by default. You can
-  localize this message by adding and localizing following message in
-  `Info.plist` file. (you can find the detail of `Info.plist` localization in
-  this [link][3])
+#### Localize notification messages
+
+To customize the notification displayed when all download tasks have
+completed, add and localize the following value in `Info.plist`:
 
 ```xml
 <key>FDAllFilesDownloadedMessage</key>
 <string>All files have been downloaded</string>
 ```
 
-**Note:**
+See [Info.plist localization][ios_localization] for more information.
 
-- This plugin only supports save files in `NSDocumentDirectory`
+### Storage
+
+For the standard integration, use an appropriate directory within the
+application sandbox, such as `NSDocumentDirectory`.
 
 ## Android integration
 
-You don't have to do anything extra to make the plugin work on Android.
+No additional native configuration is required for basic download
+functionality.
 
-There are although a few optional settings you might want to configure.
+Depending on your application, the following optional settings may be needed.
 
-### Open downloaded file from notification
+### Open downloaded files from notifications
 
-To make tapping on notification open the downloaded file on Android, add the
-following code to `AndroidManifest.xml`:
+To open a downloaded file when the user taps a download notification, add
+the following provider inside the `<application>` element of your
+`AndroidManifest.xml`:
 
 ```xml
 <provider
@@ -194,57 +335,71 @@ following code to `AndroidManifest.xml`:
     android:authorities="${applicationId}.flutter_downloader.provider"
     android:exported="false"
     android:grantUriPermissions="true">
+
     <meta-data
         android:name="android.support.FILE_PROVIDER_PATHS"
         android:resource="@xml/provider_paths"/>
+
 </provider>
 ```
 
-**Notes**
+The original provider authority is intentionally retained for compatibility.
 
-- You have to save your downloaded files in external storage (where the other
-  applications have permission to read your files)
-- The downloaded files are only able to be opened if your device has at least
-  one application that can read these file types (mp3, pdf, etc.)
+Notes:
 
-### Configure maximum number of concurrent download tasks
+- Files must be stored in a location accessible through the configured
+  provider.
+- Your device must have an application capable of opening the downloaded
+  file type.
+- Android storage restrictions may vary depending on the Android version.
 
-The plugin depends on `WorkManager` library and `WorkManager` depends on the
-number of available processor to configure the maximum number of tasks running
-at a moment. You can setup a fixed number for this configuration by adding the
-following code to your `AndroidManifest.xml`:
+### Configure maximum concurrent download tasks
+
+The plugin uses WorkManager to manage background download tasks.
+
+To configure a fixed concurrency limit, add the following to your
+`AndroidManifest.xml`:
 
 ```xml
-<!-- Begin FlutterDownloader customization -->
-<!-- disable default Initializer -->
+<!-- Disable the default WorkManager initializer -->
+
 <provider
     android:name="androidx.startup.InitializationProvider"
     android:authorities="${applicationId}.androidx-startup"
     android:exported="false"
     tools:node="merge">
+
     <meta-data
         android:name="androidx.work.WorkManagerInitializer"
         android:value="androidx.startup"
-        tools:node="remove" />
+        tools:node="remove"/>
+
 </provider>
 
-<!-- declare customized Initializer -->
+<!-- Configure the custom downloader initializer -->
+
 <provider
     android:name="vn.hunghd.flutterdownloader.FlutterDownloaderInitializer"
     android:authorities="${applicationId}.flutter-downloader-init"
     android:exported="false">
-    <!-- changes this number to configure the maximum number of concurrent tasks -->
+
     <meta-data
         android:name="vn.hunghd.flutterdownloader.MAX_CONCURRENT_TASKS"
-        android:value="5" />
+        android:value="5"/>
+
 </provider>
-<!-- End FlutterDownloader customization -->
 ```
 
-### Localize strings in notifications
+Make sure the manifest declares the `tools` namespace:
 
-You can localize texts in download progress notifications by localizing
-following messages.
+```xml
+xmlns:tools="http://schemas.android.com/tools"
+```
+
+### Localize download notifications
+
+To customize notification messages, add the following strings to your
+application's Android string resources:
 
 ```xml
 <string name="flutter_downloader_notification_started">Download started</string>
@@ -255,83 +410,131 @@ following messages.
 <string name="flutter_downloader_notification_paused">Download paused</string>
 ```
 
-You can learn more about localization on Android [here][4].
+These resource names are retained from the original package.
 
-### Install .apk files
+Learn more about
+[Android application localization][android_localization].
 
-To open and install `.apk` files, your application needs
-`REQUEST_INSTALL_PACKAGES` permission. Add the following in your
-`AndroidManifest.xml`:
+### Install APK files
+
+If your application requires opening downloaded APK files for installation,
+you may need the following permission:
 
 ```xml
-<uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+<uses-permission
+    android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
 ```
+
+Only request this permission if it is necessary for your application's
+functionality and permitted by applicable distribution policies.
+
+### Cleartext HTTP traffic
+
+Android may restrict cleartext HTTP connections.
+
+Prefer HTTPS instead of enabling unrestricted cleartext traffic.
 
 See also:
 
-- [Fix Cleartext Traffic error on Android 9 Pie][android_9_cleartext_traffic]
+- [Android network security configuration][android_network_security]
 
 ## Usage
 
 ### Import and initialize
 
-```dart
-import 'package:flutter_downloader/flutter_downloader.dart';
+Initialize the plugin before using any download methods:
 
-void main() {
+```dart
+import 'package:flutter/material.dart';
+import 'package:flutter_downloader_compat/flutter_downloader_compat.dart';
+
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Plugin must be initialized before using
   await FlutterDownloader.initialize(
-    debug: true, // optional: set to false to disable printing logs to console (default: true)
-    ignoreSsl: true // option: set to false to disable working with http links (default: false)
+    debug: false,
+    ignoreSsl: false,
   );
 
-  runApp(/*...*/)
+  runApp(const MaterialApp(
+    home: Scaffold(),
+  ));
 }
 ```
 
-### Create new download task
+Parameters:
 
-The directory must be created in advance.
-After that, you need to provide the path of the directory in the `savedDir` parameter.
+- `debug`: Enables or disables debug logging.
+- `ignoreSsl`: Controls whether SSL certificate validation is bypassed
+  where supported. Keep this option set to `false` in production.
+
+### Create a new download task
+
+The destination directory must exist before creating the download task.
 
 ```dart
 final taskId = await FlutterDownloader.enqueue(
-  url: 'your download link',
-  headers: {}, // optional: header send with url (auth token etc)
-  savedDir: 'the path of directory where you want to save downloaded files',
-  showNotification: true, // show download progress in status bar (for Android)
-  openFileFromNotification: true, // click on notification to open downloaded file (for Android)
+  url: 'https://example.com/file.pdf',
+  headers: {},
+  savedDir: directoryPath,
+  showNotification: true,
+  openFileFromNotification: true,
 );
 ```
 
-### Update download progress
+Parameters:
+
+- `url`: The download URL.
+- `headers`: Optional HTTP request headers.
+- `savedDir`: The existing destination directory.
+- `showNotification`: Show download progress notifications on Android.
+- `openFileFromNotification`: Open the downloaded file when its notification
+  is tapped on Android.
+
+### Track download progress
+
+Register a callback to receive download progress and status updates:
 
 ```dart
-await FlutterDownloader.registerCallback(callback); // callback is a top-level or static function
+await FlutterDownloader.registerCallback(downloadCallback);
 ```
 
-**Important**
+The callback must be a top-level or static function.
 
-UI is rendered on the main isolate, while download events come from the
-background isolate (in other words, code in `callback` is run in the background
-isolate), so you have to handle the communication between two isolates. For
-example:
+Download callbacks execute in a background isolate, while the application UI
+runs in the main isolate.
+
+Use `ReceivePort` and `IsolateNameServer` to communicate between the isolates:
 
 ```dart
-ReceivePort _port = ReceivePort();
+import 'dart:isolate';
+import 'dart:ui';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_downloader_compat/flutter_downloader_compat.dart';
+
+final ReceivePort _port = ReceivePort();
 
 @override
 void initState() {
   super.initState();
 
-  IsolateNameServer.registerPortWithName(_port.sendPort, 'downloader_send_port');
+  IsolateNameServer.registerPortWithName(
+    _port.sendPort,
+    'downloader_send_port',
+  );
+
   _port.listen((dynamic data) {
-    String id = data[0];
-    DownloadTaskStatus status = DownloadTaskStatus.fromInt(data[1]);
-    int progress = data[2];
-    setState((){ });
+    final String id = data[0] as String;
+    final DownloadTaskStatus status =
+        DownloadTaskStatus.fromInt(data[1] as int);
+    final int progress = data[2] as int;
+
+    if (!mounted) return;
+
+    setState(() {
+      // Update the corresponding download task.
+    });
   });
 
   FlutterDownloader.registerCallback(downloadCallback);
@@ -339,127 +542,193 @@ void initState() {
 
 @override
 void dispose() {
-  IsolateNameServer.removePortNameMapping('downloader_send_port');
+  IsolateNameServer.removePortNameMapping(
+    'downloader_send_port',
+  );
+
+  _port.close();
+
   super.dispose();
 }
 
 @pragma('vm:entry-point')
-static void downloadCallback(String id, int status, int progress) {
-  final SendPort? send = IsolateNameServer.lookupPortByName('downloader_send_port');
+static void downloadCallback(
+  String id,
+  int status,
+  int progress,
+) {
+  final SendPort? send =
+      IsolateNameServer.lookupPortByName(
+    'downloader_send_port',
+  );
+
   send?.send([id, status, progress]);
 }
-
 ```
 
-`@pragma('vm:entry-point')` must be placed above the `callback` function to
-avoid tree shaking in release mode for Android.
+Place the lifecycle methods and static callback inside your StatefulWidget's
+`State` class, with the imports at the top of the file.
+
+The `@pragma('vm:entry-point')` annotation is required to prevent the
+callback from being removed by tree shaking in release builds.
 
 ### Load all download tasks
 
 ```dart
-final List<DownloadTask>? tasks = await FlutterDownloader.loadTasks();
+final List<DownloadTask>? tasks =
+    await FlutterDownloader.loadTasks();
 ```
 
-### Load download tasks using a raw SQL query
+### Load tasks using a raw SQL query
 
 ```dart
-final List<DownloadTask>? tasks = await FlutterDownloader.loadTasksWithRawQuery(query: query);
-```
-
-In order to parse data into `DownloadTask` object successfully, you should load
-data with all fields from the database (in the other words, use `SELECT *` ).
-For example:
-
-```SQL
-SELECT * FROM task WHERE status=3
-```
-
-Below is the schema of the `task` table where `flutter_downloader` plugin stores
-information about download tasks
-
-```SQL
-CREATE TABLE `task` (
-  `id`  INTEGER PRIMARY KEY AUTOINCREMENT,
-  `task_id` VARCHAR ( 256 ),
-  `url` TEXT,
-  `status`  INTEGER DEFAULT 0,
-  `progress`  INTEGER DEFAULT 0,
-  `file_name` TEXT,
-  `saved_dir` TEXT,
-  `resumable` TINYINT DEFAULT 0,
-  `headers` TEXT,
-  `show_notification` TINYINT DEFAULT 0,
-  `open_file_from_notification` TINYINT DEFAULT 0,
-  `time_created`  INTEGER DEFAULT 0
+final List<DownloadTask>? tasks =
+    await FlutterDownloader.loadTasksWithRawQuery(
+  query: 'SELECT * FROM task WHERE status = 3',
 );
 ```
+
+Use `SELECT *` to ensure all required database fields are available when
+creating `DownloadTask` objects.
+
+Only use trusted queries. Never concatenate untrusted user input into SQL
+statements.
+
+### Download task database
+
+Download task information is stored in an internal SQLite table named `task`.
+
+The table includes information such as:
+
+- Task identifier.
+- Download URL.
+- Download status.
+- Download progress.
+- File name.
+- Destination directory.
+- Request headers.
+- Resumable state.
+- Notification settings.
+- Task creation time.
+
+The original database structure is retained. Applications should use the
+provided public methods instead of directly modifying the internal database.
 
 ### Cancel a task
 
 ```dart
-FlutterDownloader.cancel(taskId: taskId);
+await FlutterDownloader.cancel(
+  taskId: taskId,
+);
 ```
 
 ### Cancel all tasks
 
 ```dart
-FlutterDownloader.cancelAll();
+await FlutterDownloader.cancelAll();
 ```
 
 ### Pause a task
 
 ```dart
-FlutterDownloader.pause(taskId: taskId);
+await FlutterDownloader.pause(
+  taskId: taskId,
+);
 ```
 
 ### Resume a task
 
 ```dart
-FlutterDownloader.resume(taskId: taskId);
+final newTaskId = await FlutterDownloader.resume(
+  taskId: taskId,
+);
 ```
 
-`resume()` will return a new `taskId` corresponding to a new background task
-that is created to continue the download process. You should replace the old
-`taskId` (that has `paused` status) by the new `taskId` to continue tracking the
-download progress.
+Resuming a download creates a new background task and may return a new
+task identifier.
+
+Update your application's task tracking to use the new identifier.
 
 ### Retry a failed task
 
 ```dart
-FlutterDownloader.retry(taskId: taskId);
+final newTaskId = await FlutterDownloader.retry(
+  taskId: taskId,
+);
 ```
 
-`retry()` will return a new `taskId` (just like `resume()`)
+Retrying a failed download may return a new task identifier.
 
 ### Remove a task
 
 ```dart
-FlutterDownloader.remove(taskId: taskId, shouldDeleteContent:false);
+await FlutterDownloader.remove(
+  taskId: taskId,
+  shouldDeleteContent: false,
+);
 ```
 
-### Open and preview a downloaded file
+Set `shouldDeleteContent` to `true` if the downloaded file should also
+be deleted.
+
+### Open a downloaded file
 
 ```dart
-FlutterDownloader.open(taskId: taskId);
+await FlutterDownloader.open(
+  taskId: taskId,
+);
 ```
 
-On Android, you can only open a downloaded file if it is placed in the external
-storage and there's at least one application that can read that file type on
-your device.
+Opening a file requires a supported file location and an installed
+application capable of handling its file type.
 
-## Bugs/Requests
+## Example
 
-Feel free to open an issue if you encounter any problems or think that the
-plugin is missing some feature.
+See the [example](example/) directory for a demonstration of the plugin's
+download management features.
 
-Pull request are also very welcome!
+## Issues and contributions
 
-[fluttercommunity_badge]: https://fluttercommunity.dev/_github/header/flutter_downloader
-[fluttercommunity_link]: https://github.com/fluttercommunity/community
-[pub_badge]: https://img.shields.io/pub/v/flutter_downloader.svg
-[pub_link]: https://pub.dartlang.org/packages/flutter_downloader
+Bug reports, compatibility improvements, and pull requests are welcome.
+
+- [GitHub repository](https://github.com/EngMohamedsadeq/flutter_downloader)
+- [Report an issue](https://github.com/EngMohamedsadeq/flutter_downloader/issues)
+- [Changelog](CHANGELOG.md)
+
+When reporting an issue, please include:
+
+- Flutter and Dart versions.
+- Android or iOS version.
+- AGP and Gradle versions for Android build issues.
+- Relevant error messages.
+- Steps to reproduce the problem.
+
+## Credits
+
+This package is based on the original
+[flutter_downloader](https://github.com/fluttercommunity/flutter_downloader)
+plugin, originally developed by
+[hnvn](https://github.com/hnvn) and maintained by the Flutter Community
+and its contributors.
+
+All original contributions and copyright notices remain credited to their
+respective authors.
+
+This independent fork is maintained by
+[EngMohamedsadeq](https://github.com/EngMohamedsadeq), with a focus on
+compatibility with modern Flutter and Android build environments.
+
+This project is not an official Flutter Community package and is not
+endorsed by the original maintainers.
+
+## License
+
+Distributed under the original BSD 3-Clause license.
+
+See the [LICENSE](LICENSE) file for details.
+
 [work_manager]: https://developer.android.com/topic/libraries/architecture/workmanager
-[url_session_download_task]: https://developer.apple.com/documentation/foundation/nsurlsessiondownloadtask?language=objc
-[android_9_cleartext_traffic]: https://medium.com/@son.rommer/fix-cleartext-traffic-error-in-android-9-pie-2f4e9e2235e6
-[3]: https://medium.com/@guerrix/info-plist-localization-ad5daaea732a
-[4]: https://developer.android.com/training/basics/supporting-devices/languages
+[url_session_download_task]: https://developer.apple.com/documentation/foundation/nsurlsessiondownloadtask
+[android_localization]: https://developer.android.com/training/basics/supporting-devices/languages
+[android_network_security]: https://developer.android.com/privacy-and-security/security-config
+[ios_localization]: https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/AboutInformationPropertyListFiles.html

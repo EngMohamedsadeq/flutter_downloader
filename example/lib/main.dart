@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_downloader/flutter_downloader.dart';
+import 'package:flutter_downloader_compat/flutter_downloader_compat.dart';
 import 'package:flutter_downloader_example/home_page.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await FlutterDownloader.initialize(debug: true, ignoreSsl: true);
+  await FlutterDownloader.initialize(debug: true, ignoreSsl: false);
 
   runApp(const MyApp());
 }
@@ -12,7 +12,7 @@ void main() async {
 class MyApp extends StatelessWidget {
   const MyApp({super.key});
 
-  static const _title = 'flutter_downloader demo';
+  static const _title = 'flutter_downloader_compat demo';
 
   @override
   Widget build(BuildContext context) {
