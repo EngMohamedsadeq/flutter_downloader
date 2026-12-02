@@ -196,9 +196,16 @@ class TaskDao(private val dbHelper: TaskDbHelper) {
     }
 
     fun updateTask(taskId: String, filename: String?, mimeType: String?) {
+        updateTask(taskId, filename, null, mimeType)
+    }
+
+    fun updateTask(taskId: String, filename: String?, savedDir: String?, mimeType: String?) {
         val db = dbHelper.writableDatabase
         val values = ContentValues()
         values.put(TaskEntry.COLUMN_NAME_FILE_NAME, filename)
+        if (!savedDir.isNullOrBlank()) {
+            values.put(TaskEntry.COLUMN_NAME_SAVED_DIR, savedDir)
+        }
         values.put(TaskEntry.COLUMN_NAME_MIME_TYPE, mimeType ?: "unknown")
         db.beginTransaction()
         try {

@@ -1,6 +1,14 @@
 
 # Changelog
 
+## 1.0.1
+
+- Fix duplicate filename conflicts on Android.
+- Generate unique filenames for repeated and concurrent downloads.
+- Handle file creation failures without NullPointerException.
+- Preserve existing downloaded files.
+- Store the actual downloaded filename and directory.
+
 ## 1.0.0
 
 - Initial release of `flutter_downloader_compat`, based on `flutter_downloader` 1.12.1.

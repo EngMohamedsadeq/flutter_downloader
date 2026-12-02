@@ -76,6 +76,9 @@ class DownloadWorker(context: Context, params: WorkerParameters) :
     private var lastCallUpdateNotification: Long = 0
     private var step = 0
     private var saveInPublicStorage = false
+    private var createdFilePath: String? = null
+    private var createdPublicUri: Uri? = null
+    private var resumedFilePath: String? = null
     private fun startBackgroundIsolate(context: Context) {
         synchronized(isolateStarted) {
             if (backgroundFlutterEngine == null) {
@@ -185,31 +188,37 @@ class DownloadWorker(context: Context, params: WorkerParameters) :
         saveInPublicStorage = inputData.getBoolean(ARG_SAVE_IN_PUBLIC_STORAGE, false)
         primaryId = task.primaryId
         setupNotification(applicationContext)
+        val effectiveSavedDir = task.savedDir
+        val effectiveFilename = task.filename ?: filename
         updateNotification(
             applicationContext,
-            filename ?: url,
+            effectiveFilename ?: url,
             DownloadStatus.RUNNING,
             task.progress,
             null,
             false
         )
-        taskDao?.updateTask(id.toString(), DownloadStatus.RUNNING, task.progress)
 
         // automatic resume for partial files. (if the workmanager unexpectedly quited in background)
-        val saveFilePath = savedDir + File.separator + filename
-        val partialFile = File(saveFilePath)
-        if (partialFile.exists()) {
-            isResume = true
-            log("exists file for " + filename + "automatic resuming...")
+        if (!isResume && task.status == DownloadStatus.RUNNING && task.progress > 0 && !effectiveFilename.isNullOrBlank()) {
+            val saveFilePath = effectiveSavedDir + File.separator + effectiveFilename
+            val partialFile = File(saveFilePath)
+            if (partialFile.exists() && partialFile.length() > 0L) {
+                isResume = true
+                log("exists file for $effectiveFilename automatic resuming...")
+            }
         }
+        taskDao?.updateTask(id.toString(), DownloadStatus.RUNNING, task.progress)
+
         return try {
-            downloadFile(applicationContext, url, savedDir, filename, headers, isResume, timeout)
+            downloadFile(applicationContext, url, effectiveSavedDir, effectiveFilename, headers, isResume, timeout)
             cleanUp()
             dbHelper = null
             taskDao = null
             Result.success()
         } catch (e: Exception) {
-            updateNotification(applicationContext, filename ?: url, DownloadStatus.FAILED, -1, null, true)
+            logError("Download worker failed: ${e.message ?: e.javaClass.simpleName}")
+            updateNotification(applicationContext, effectiveFilename ?: url, DownloadStatus.FAILED, -1, null, true)
             taskDao?.updateTask(id.toString(), DownloadStatus.FAILED, lastProgress)
             e.printStackTrace()
             dbHelper = null
@@ -240,6 +249,9 @@ class DownloadWorker(context: Context, params: WorkerParameters) :
         filename: String?,
         savedDir: String
     ): Long {
+        if (filename.isNullOrBlank()) {
+            return 0L
+        }
         val saveFilePath = savedDir + File.separator + filename
         val partialFile = File(saveFilePath)
         val downloadedBytes: Long = partialFile.length()
@@ -260,6 +272,7 @@ class DownloadWorker(context: Context, params: WorkerParameters) :
         timeout: Int
     ) {
         var actualFilename = filename
+        val actualSavedDir = savedDir
         var url = fileURL
         var resourceUrl: URL
         var base: URL?
@@ -285,7 +298,7 @@ class DownloadWorker(context: Context, params: WorkerParameters) :
                     times = 1
                     visited[url] = times
                 } else {
-                    times = visited[url]!! + 1
+                    times = (visited[url] ?: 0) + 1
                 }
                 if (times > 3) throw IOException("Stuck in redirect loop")
                 resourceUrl = URL(url)
@@ -316,7 +329,10 @@ class DownloadWorker(context: Context, params: WorkerParameters) :
                 setupHeaders(httpConn, headers)
                 // try to continue downloading a file from its partial downloaded data.
                 if (isResume) {
-                    downloadedBytes = setupPartialDownloadedDataHeader(httpConn, actualFilename, savedDir)
+                    if (!actualFilename.isNullOrBlank()) {
+                        resumedFilePath = actualSavedDir + File.separator + actualFilename
+                    }
+                    downloadedBytes = setupPartialDownloadedDataHeader(httpConn, actualFilename, actualSavedDir)
                 }
                 responseCode = httpConn.responseCode
                 when (responseCode) {
@@ -337,7 +353,10 @@ class DownloadWorker(context: Context, params: WorkerParameters) :
                 }
                 break
             }
-            httpConn!!.connect()
+            if (httpConn == null) {
+                throw IOException("Failed to establish HTTP connection")
+            }
+            httpConn.connect()
             val contentType: String?
             if ((responseCode == HttpURLConnection.HTTP_OK || isResume && responseCode == HttpURLConnection.HTTP_PARTIAL) && !isStopped) {
                 contentType = httpConn.contentType
@@ -370,34 +389,72 @@ class DownloadWorker(context: Context, params: WorkerParameters) :
                         }
                     }
                 }
-                log("fileName = $actualFilename")
-                taskDao?.updateTask(id.toString(), actualFilename, contentType)
 
                 // opens input stream from the HTTP connection
                 inputStream = httpConn.inputStream
                 val savedFilePath: String?
+                var resolvedSavedDir: String? = null
                 // opens an output stream to save into file
                 // there are two case:
                 if (isResume) {
                     // 1. continue downloading (append data to partial downloaded file)
-                    savedFilePath = savedDir + File.separator + actualFilename
+                    savedFilePath = actualSavedDir + File.separator + actualFilename
+                    resumedFilePath = savedFilePath
                     outputStream = FileOutputStream(savedFilePath, true)
                 } else {
                     // 2. new download, create new file
+                    val candidateFilename = actualFilename
+                    if (candidateFilename.isNullOrBlank()) {
+                        throw IOException("Cannot determine filename for download")
+                    }
                     // there are two case according to Android SDK version and save path
                     // From Android 11 onwards, file is only downloaded to app-specific directory (internal storage)
                     // or public shared download directory (external storage).
                     // The second option will ignore `savedDir` parameter.
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && saveInPublicStorage) {
-                        val uri = createFileInPublicDownloadsDir(actualFilename, contentType)
-                        savedFilePath = getMediaStoreEntryPathApi29(uri!!)
-                        outputStream = context.contentResolver.openOutputStream(uri, "w")
+                        val created = createUniqueFileInPublicDownloadsDir(candidateFilename, contentType)
+                        createdPublicUri = created.uri
+                        try {
+                            outputStream = context.contentResolver.openOutputStream(created.uri, "w")
+                                ?: throw IOException(
+                                    "Failed to open output stream for public download '${created.insertedDisplayName}'"
+                                )
+                        } catch (e: IOException) {
+                            deletePublicUriQuietly(created.uri)
+                            createdPublicUri = null
+                            throw IOException(
+                                "Failed to open output stream for public download '${created.insertedDisplayName}': ${e.message}",
+                                e
+                            )
+                        } catch (e: SecurityException) {
+                            deletePublicUriQuietly(created.uri)
+                            createdPublicUri = null
+                            throw e
+                        }
+                        val resolvedInfo = resolvePublicDownloadInfo(created.uri)
+                        actualFilename = resolvedInfo.filename ?: created.insertedDisplayName
+                        resolvedSavedDir = resolvedInfo.savedDir
+                        savedFilePath = resolvedInfo.filePath
+                        createdFilePath = savedFilePath
                     } else {
-                        val file = createFileInAppSpecificDir(actualFilename!!, savedDir)
-                        savedFilePath = file!!.path
-                        outputStream = FileOutputStream(file, false)
+                        val file = createUniqueFileInAppSpecificDir(candidateFilename, actualSavedDir)
+                        try {
+                            outputStream = FileOutputStream(file, false)
+                        } catch (e: IOException) {
+                            deleteFileQuietly(file)
+                            throw IOException("Failed to open output stream for '${file.path}': ${e.message}", e)
+                        } catch (e: SecurityException) {
+                            deleteFileQuietly(file)
+                            throw e
+                        }
+                        actualFilename = file.name
+                        resolvedSavedDir = file.parent ?: actualSavedDir
+                        savedFilePath = file.path
+                        createdFilePath = savedFilePath
                     }
                 }
+                log("fileName = $actualFilename")
+                taskDao?.updateTask(id.toString(), actualFilename, resolvedSavedDir, contentType)
                 var count = downloadedBytes
                 var bytesRead: Int
                 val buffer = ByteArray(BUFFER_SIZE)
@@ -415,7 +472,7 @@ class DownloadWorker(context: Context, params: WorkerParameters) :
                         // but commenting this line causes tasks loaded from DB missing current downloading progress,
                         // however, this missing data should be temporary and it will be updated as soon as
                         // a new bunch of data fetched and a notification sent
-                        taskDao!!.updateTask(id.toString(), DownloadStatus.RUNNING, progress)
+                        taskDao?.updateTask(id.toString(), DownloadStatus.RUNNING, progress)
                         updateNotification(
                             context,
                             actualFilename,
@@ -427,9 +484,10 @@ class DownloadWorker(context: Context, params: WorkerParameters) :
                     }
                 }
                 val loadedTask = taskDao?.loadTask(id.toString())
-                val progress = if (isStopped && loadedTask!!.resumable) lastProgress else 100
+                val isResumable = loadedTask?.resumable == true
+                val progress = if (isStopped && isResumable) lastProgress else 100
                 val status =
-                    if (isStopped) if (loadedTask!!.resumable) DownloadStatus.PAUSED else DownloadStatus.CANCELED else DownloadStatus.COMPLETE
+                    if (isStopped) if (isResumable) DownloadStatus.PAUSED else DownloadStatus.CANCELED else DownloadStatus.COMPLETE
                 val storage: Int = ContextCompat.checkSelfPermission(
                     applicationContext,
                     Manifest.permission.WRITE_EXTERNAL_STORAGE
@@ -437,7 +495,7 @@ class DownloadWorker(context: Context, params: WorkerParameters) :
                 var pendingIntent: PendingIntent? = null
                 if (status == DownloadStatus.COMPLETE) {
                     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
-                        if (isImageOrVideoFile(contentType) && isExternalStoragePath(savedFilePath)) {
+                        if (savedFilePath != null && isImageOrVideoFile(contentType) && isExternalStoragePath(savedFilePath)) {
                             addImageOrVideoToGallery(
                                 actualFilename,
                                 savedFilePath,
@@ -445,11 +503,11 @@ class DownloadWorker(context: Context, params: WorkerParameters) :
                             )
                         }
                     }
-                    if (clickToOpenDownloadedFile) {
+                    if (clickToOpenDownloadedFile && savedFilePath != null) {
                         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q && storage != PackageManager.PERMISSION_GRANTED) return
                         val intent = IntentUtils.validatedFileIntent(
                             applicationContext,
-                            savedFilePath!!,
+                            savedFilePath,
                             contentType
                         )
                         if (intent != null) {
@@ -463,24 +521,39 @@ class DownloadWorker(context: Context, params: WorkerParameters) :
                         }
                     }
                 }
-                taskDao!!.updateTask(id.toString(), status, progress)
+                taskDao?.updateTask(id.toString(), status, progress)
                 updateNotification(context, actualFilename, status, progress, pendingIntent, true)
                 log(if (isStopped) "Download canceled" else "File downloaded")
             } else {
-                val loadedTask = taskDao!!.loadTask(id.toString())
+                val loadedTask = taskDao?.loadTask(id.toString())
+                val isResumable = loadedTask?.resumable == true
                 val status =
-                    if (isStopped) if (loadedTask!!.resumable) DownloadStatus.PAUSED else DownloadStatus.CANCELED else DownloadStatus.FAILED
-                taskDao!!.updateTask(id.toString(), status, lastProgress)
+                    if (isStopped) if (isResumable) DownloadStatus.PAUSED else DownloadStatus.CANCELED else DownloadStatus.FAILED
+                taskDao?.updateTask(id.toString(), status, lastProgress)
                 updateNotification(context, actualFilename ?: fileURL, status, -1, null, true)
                 log(if (isStopped) "Download canceled" else "Server replied HTTP code: $responseCode")
             }
         } catch (e: IOException) {
-            taskDao!!.updateTask(id.toString(), DownloadStatus.FAILED, lastProgress)
-            updateNotification(context, actualFilename ?: fileURL, DownloadStatus.FAILED, -1, null, true)
-            e.printStackTrace()
+            markDownloadFailed(
+                context,
+                actualFilename ?: fileURL,
+                "Download failed due to I/O error: ${e.message ?: e.javaClass.simpleName}",
+                e
+            )
+        } catch (e: SecurityException) {
+            markDownloadFailed(
+                context,
+                actualFilename ?: fileURL,
+                "Download failed due to storage permission error: ${e.message ?: e.javaClass.simpleName}",
+                e
+            )
         } finally {
             if (outputStream != null) {
-                outputStream.flush()
+                try {
+                    outputStream.flush()
+                } catch (e: IOException) {
+                    e.printStackTrace()
+                }
                 try {
                     outputStream.close()
                 } catch (e: IOException) {
@@ -498,88 +571,233 @@ class DownloadWorker(context: Context, params: WorkerParameters) :
         }
     }
 
-    /**
-     * Create a file using java.io API
-     */
-    private fun createFileInAppSpecificDir(filename: String, savedDir: String): File? {
-        val newFile = File(savedDir, filename)
-        try {
-            val rs: Boolean = newFile.createNewFile()
-            if (rs) {
-                return newFile
-            } else {
-                logError("It looks like you are trying to save file in public storage but not setting 'saveInPublicStorage' to 'true'")
-            }
-        } catch (e: IOException) {
-            e.printStackTrace()
-            logError("Create a file using java.io API failed ")
+    private fun markDownloadFailed(
+        context: Context,
+        title: String,
+        errorMessage: String,
+        e: Exception
+    ) {
+        logError(errorMessage)
+        taskDao?.updateTask(id.toString(), DownloadStatus.FAILED, lastProgress)
+        updateNotification(context, title, DownloadStatus.FAILED, -1, null, true)
+        e.printStackTrace()
+    }
+
+    private fun buildCandidateFileName(filename: String, attempt: Int): String {
+        if (attempt <= 0) {
+            return filename
         }
-        return null
+        val dotIndex = filename.lastIndexOf('.')
+        return if (dotIndex > 0 && dotIndex < filename.length - 1) {
+            val baseName = filename.substring(0, dotIndex)
+            val extension = filename.substring(dotIndex)
+            "$baseName ($attempt)$extension"
+        } else {
+            "$filename ($attempt)"
+        }
     }
 
     /**
-     * Create a file inside the Download folder using MediaStore API
+     * Create a non-conflicting file using java.io API
+     */
+    private fun createUniqueFileInAppSpecificDir(filename: String, savedDir: String): File {
+        synchronized(fileCreationLock) {
+            val dir = File(savedDir)
+            if (!dir.exists() && !dir.mkdirs()) {
+                val message = "Failed to create destination directory: $savedDir"
+                logError(message)
+                throw IOException(message)
+            }
+            if (!dir.isDirectory) {
+                val message = "Destination path is not a directory: $savedDir"
+                logError(message)
+                throw IOException(message)
+            }
+            for (attempt in 0..MAX_FILE_CONFLICT_ATTEMPTS) {
+                val candidateName = buildCandidateFileName(filename, attempt)
+                val newFile = File(dir, candidateName)
+                if (newFile.exists()) {
+                    continue
+                }
+                try {
+                    if (newFile.createNewFile()) {
+                        return newFile
+                    }
+                } catch (e: IOException) {
+                    logError("Create file using java.io API failed for '${newFile.path}': ${e.message}")
+                    throw IOException("Create file failed for '${newFile.path}': ${e.message}", e)
+                } catch (e: SecurityException) {
+                    logError("Permission denied creating file '${newFile.path}': ${e.message}")
+                    throw e
+                }
+            }
+            val message = "Exceeded maximum filename conflict attempts ($MAX_FILE_CONFLICT_ATTEMPTS) for '$filename' in '$savedDir'"
+            logError(message)
+            throw IOException(message)
+        }
+    }
+
+    private data class CreatedPublicDownload(
+        val uri: Uri,
+        val insertedDisplayName: String
+    )
+
+    private data class PublicDownloadInfo(
+        val filename: String?,
+        val savedDir: String?,
+        val filePath: String?
+    )
+
+    /**
+     * Create a non-conflicting file inside the Download folder using MediaStore API
      */
     @RequiresApi(Build.VERSION_CODES.Q)
-    private fun createFileInPublicDownloadsDir(filename: String?, mimeType: String?): Uri? {
-        val collection: Uri = MediaStore.Downloads.EXTERNAL_CONTENT_URI
-        val values = ContentValues()
-        values.put(MediaStore.Downloads.DISPLAY_NAME, filename)
-        values.put(MediaStore.Downloads.MIME_TYPE, mimeType)
-        values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
-        val contentResolver = applicationContext.contentResolver
-        try {
-            return contentResolver.insert(collection, values)
-        } catch (e: Exception) {
-            e.printStackTrace()
-            logError("Create a file using MediaStore API failed.")
+    private fun createUniqueFileInPublicDownloadsDir(
+        filename: String,
+        mimeType: String?
+    ): CreatedPublicDownload {
+        if (Environment.getExternalStorageState() != Environment.MEDIA_MOUNTED) {
+            val message = "Public storage is not mounted"
+            logError(message)
+            throw IOException(message)
         }
-        return null
+        val collection: Uri = MediaStore.Downloads.EXTERNAL_CONTENT_URI
+        val contentResolver = applicationContext.contentResolver
+        val cleanMimeType = getContentTypeWithoutCharset(mimeType)
+        synchronized(fileCreationLock) {
+            var insertFailures = 0
+            for (attempt in 0..MAX_FILE_CONFLICT_ATTEMPTS) {
+                val candidateName = buildCandidateFileName(filename, attempt)
+                if (publicDownloadNameExists(candidateName)) {
+                    continue
+                }
+                val values = ContentValues()
+                values.put(MediaStore.Downloads.DISPLAY_NAME, candidateName)
+                if (!cleanMimeType.isNullOrBlank()) {
+                    values.put(MediaStore.Downloads.MIME_TYPE, cleanMimeType)
+                }
+                values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+                try {
+                    val uri = contentResolver.insert(collection, values)
+                    if (uri != null) {
+                        return CreatedPublicDownload(uri, candidateName)
+                    }
+                    insertFailures++
+                    if (insertFailures >= 3) {
+                        val message = "MediaStore returned null when creating '$candidateName' in public Downloads"
+                        logError(message)
+                        throw IOException(message)
+                    }
+                } catch (e: SecurityException) {
+                    logError("Permission denied creating '$candidateName' via MediaStore API: ${e.message}")
+                    throw e
+                } catch (e: Exception) {
+                    insertFailures++
+                    if (insertFailures >= 3) {
+                        logError("Create file '$candidateName' using MediaStore API failed: ${e.message}")
+                        throw IOException("Create file '$candidateName' using MediaStore API failed: ${e.message}", e)
+                    }
+                }
+            }
+            val message = "Exceeded maximum filename conflict attempts ($MAX_FILE_CONFLICT_ATTEMPTS) for '$filename' in public Downloads"
+            logError(message)
+            throw IOException(message)
+        }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.Q)
+    private fun publicDownloadNameExists(filename: String): Boolean {
+        val projection = arrayOf(MediaStore.Downloads._ID)
+        val selection =
+            "${MediaStore.Downloads.DISPLAY_NAME} = ? AND (${MediaStore.Downloads.RELATIVE_PATH} = ? OR ${MediaStore.Downloads.RELATIVE_PATH} = ? OR ${MediaStore.Downloads.RELATIVE_PATH} IS NULL)"
+        val selectionArgs = arrayOf(
+            filename,
+            Environment.DIRECTORY_DOWNLOADS,
+            "${Environment.DIRECTORY_DOWNLOADS}/"
+        )
+        try {
+            applicationContext.contentResolver.query(
+                MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                projection,
+                selection,
+                selectionArgs,
+                null
+            )?.use { cursor ->
+                return cursor.moveToFirst()
+            }
+        } catch (e: Exception) {
+            logError("Query public Downloads failed for '$filename': ${e.message}")
+        }
+        return false
     }
 
     /**
-     * Get a path for a MediaStore entry as it's needed when calling MediaScanner
+     * Resolve the actual display name, parent directory, and path for a MediaStore entry
      */
-    private fun getMediaStoreEntryPathApi29(uri: Uri): String? {
+    @RequiresApi(Build.VERSION_CODES.Q)
+    private fun resolvePublicDownloadInfo(uri: Uri): PublicDownloadInfo {
+        var resolvedName: String? = null
+        var resolvedPath: String? = null
         try {
             applicationContext.contentResolver.query(
                 uri,
-                arrayOf(MediaStore.Files.FileColumns.DATA),
+                arrayOf(MediaStore.Files.FileColumns.DATA, MediaStore.Downloads.DISPLAY_NAME),
                 null,
                 null,
                 null
-            ).use { cursor ->
-                if (cursor == null) return null
-                return if (!cursor.moveToFirst()) {
-                    null
-                } else {
-                    cursor.getString(
-                        cursor.getColumnIndexOrThrow(
-                            MediaStore.Files.FileColumns.DATA
-                        )
-                    )
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val dataIndex = cursor.getColumnIndex(MediaStore.Files.FileColumns.DATA)
+                    if (dataIndex != -1) {
+                        val dataPath = cursor.getString(dataIndex)
+                        if (!dataPath.isNullOrBlank()) {
+                            resolvedPath = dataPath
+                        }
+                    }
+                    val nameIndex = cursor.getColumnIndex(MediaStore.Downloads.DISPLAY_NAME)
+                    if (nameIndex != -1) {
+                        val displayName = cursor.getString(nameIndex)
+                        if (!displayName.isNullOrBlank()) {
+                            resolvedName = displayName
+                        }
+                    }
                 }
             }
-        } catch (e: IllegalArgumentException) {
+        } catch (e: Exception) {
             e.printStackTrace()
-            logError("Get a path for a MediaStore failed")
-            return null
+            logError("Get path and filename for MediaStore URI failed: ${e.message}")
+        }
+        val resolvedDir = resolvedPath?.let { File(it).parent }
+        return PublicDownloadInfo(resolvedName, resolvedDir, resolvedPath)
+    }
+
+    private fun deleteFileQuietly(file: File): Boolean {
+        return try {
+            file.exists() && file.delete()
+        } catch (e: Exception) {
+            e.printStackTrace()
+            false
+        }
+    }
+
+    private fun deletePublicUriQuietly(uri: Uri) {
+        try {
+            applicationContext.contentResolver.delete(uri, null, null)
+        } catch (e: Exception) {
+            e.printStackTrace()
         }
     }
 
     private fun cleanUp() {
-        val task = taskDao!!.loadTask(id.toString())
+        val task = taskDao?.loadTask(id.toString())
         if (task != null && task.status != DownloadStatus.COMPLETE && !task.resumable) {
-            var filename = task.filename
-            if (filename == null) {
-                filename = task.url.substring(task.url.lastIndexOf("/") + 1, task.url.length)
+            val publicUriToDelete = createdPublicUri
+            if (publicUriToDelete != null) {
+                deletePublicUriQuietly(publicUriToDelete)
             }
-
-            // check and delete uncompleted file
-            val saveFilePath = task.savedDir + File.separator + filename
-            val tempFile = File(saveFilePath)
-            if (tempFile.exists()) {
-                tempFile.delete()
+            val pathToDelete = createdFilePath ?: resumedFilePath
+            if (!pathToDelete.isNullOrBlank()) {
+                deleteFileQuietly(File(pathToDelete))
             }
         }
     }
@@ -862,7 +1080,9 @@ class DownloadWorker(context: Context, params: WorkerParameters) :
         const val ARG_IGNORESSL = "ignoreSsl"
         private val TAG = DownloadWorker::class.java.simpleName
         private const val BUFFER_SIZE = 4096
+        private const val MAX_FILE_CONFLICT_ATTEMPTS = 1000
         private const val CHANNEL_ID = "FLUTTER_DOWNLOADER_NOTIFICATION"
+        private val fileCreationLock = Any()
         private val isolateStarted = AtomicBoolean(false)
         private val isolateQueue = ArrayDeque<List<Any>>()
         private var backgroundFlutterEngine: FlutterEngine? = null
