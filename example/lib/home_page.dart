@@ -10,6 +10,21 @@ import 'package:flutter_downloader_example/download_list_item.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:permission_handler/permission_handler.dart';
 
+@pragma('vm:entry-point')
+void downloadCallback(
+  String id,
+  int status,
+  int progress,
+) {
+  print(
+    'Callback on background isolate: '
+    'task ($id) is in status ($status) and process ($progress)',
+  );
+
+  IsolateNameServer.lookupPortByName('downloader_send_port')
+      ?.send([id, status, progress]);
+}
+
 class MyHomePage extends StatefulWidget with WidgetsBindingObserver {
   const MyHomePage({super.key, required this.title, required this.platform});
 
@@ -71,34 +86,26 @@ class _MyHomePageState extends State<MyHomePage> {
         'task ($taskId) is in status ($status) and process ($progress)',
       );
 
-      if (_tasks != null && _tasks!.isNotEmpty) {
-        final task = _tasks!.firstWhere((task) => task.taskId == taskId);
-        setState(() {
-          task
-            ..status = status
-            ..progress = progress;
-        });
+      if (!mounted || _tasks == null || _tasks!.isEmpty) {
+        return;
       }
+
+      final index = _tasks!.indexWhere((task) => task.taskId == taskId);
+      if (index == -1) {
+        return;
+      }
+
+      final task = _tasks![index];
+      setState(() {
+        task
+          ..status = status
+          ..progress = progress;
+      });
     });
   }
 
   void _unbindBackgroundIsolate() {
     IsolateNameServer.removePortNameMapping('downloader_send_port');
-  }
-
-  @pragma('vm:entry-point')
-  static void downloadCallback(
-    String id,
-    int status,
-    int progress,
-  ) {
-    print(
-      'Callback on background isolate: '
-      'task ($id) is in status ($status) and process ($progress)',
-    );
-
-    IsolateNameServer.lookupPortByName('downloader_send_port')
-        ?.send([id, status, progress]);
   }
 
   Widget _buildDownloadList() {
@@ -213,12 +220,21 @@ class _MyHomePageState extends State<MyHomePage> {
   }
 
   Future<void> _requestDownload(TaskInfo task) async {
-    task.taskId = await FlutterDownloader.enqueue(
+    final taskId = await FlutterDownloader.enqueue(
       url: task.link!,
       headers: {'auth': 'test_for_sql_encoding'},
       savedDir: _localPath,
       saveInPublicStorage: _saveInPublicStorage,
     );
+    if (!mounted || taskId == null) {
+      return;
+    }
+    setState(() {
+      task.taskId = taskId;
+      if (task.status == DownloadTaskStatus.undefined) {
+        task.status = DownloadTaskStatus.enqueued;
+      }
+    });
   }
 
   Future<void> _pauseDownload(TaskInfo task) async {
@@ -227,12 +243,26 @@ class _MyHomePageState extends State<MyHomePage> {
 
   Future<void> _resumeDownload(TaskInfo task) async {
     final newTaskId = await FlutterDownloader.resume(taskId: task.taskId!);
-    task.taskId = newTaskId;
+    if (!mounted || newTaskId == null) {
+      return;
+    }
+    setState(() {
+      task.taskId = newTaskId;
+    });
   }
 
   Future<void> _retryDownload(TaskInfo task) async {
     final newTaskId = await FlutterDownloader.retry(taskId: task.taskId!);
-    task.taskId = newTaskId;
+    if (!mounted || newTaskId == null) {
+      return;
+    }
+    setState(() {
+      task.taskId = newTaskId;
+      if (task.status == DownloadTaskStatus.failed ||
+          task.status == DownloadTaskStatus.canceled) {
+        task.status = DownloadTaskStatus.enqueued;
+      }
+    });
   }
 
   Future<bool> _openDownloadedFile(TaskInfo? task) async {

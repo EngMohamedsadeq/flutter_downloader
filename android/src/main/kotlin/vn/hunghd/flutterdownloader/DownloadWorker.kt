@@ -58,7 +58,6 @@ class DownloadWorker(context: Context, params: WorkerParameters) :
     private val filenameStarPattern =
         Pattern.compile("(?i)\\bfilename\\*=([^']+)'([^']*)'\"?([^\"]+)\"?")
     private val filenamePattern = Pattern.compile("(?i)\\bfilename=\"?([^\"]+)\"?")
-    private var backgroundChannel: MethodChannel? = null
     private var dbHelper: TaskDbHelper? = null
     private var taskDao: TaskDao? = null
     private var showNotification = false
@@ -80,58 +79,11 @@ class DownloadWorker(context: Context, params: WorkerParameters) :
     private var createdPublicUri: Uri? = null
     private var resumedFilePath: String? = null
     private fun startBackgroundIsolate(context: Context) {
-        synchronized(isolateStarted) {
-            if (backgroundFlutterEngine == null) {
-                val pref: SharedPreferences = context.getSharedPreferences(
-                    FlutterDownloaderPlugin.SHARED_PREFERENCES_KEY,
-                    Context.MODE_PRIVATE
-                )
-                val callbackHandle: Long = pref.getLong(
-                    FlutterDownloaderPlugin.CALLBACK_DISPATCHER_HANDLE_KEY,
-                    0
-                )
-                backgroundFlutterEngine = FlutterEngine(applicationContext, null, false)
-
-                // We need to create an instance of `FlutterEngine` before looking up the
-                // callback. If we don't, the callback cache won't be initialized and the
-                // lookup will fail.
-                val flutterCallback: FlutterCallbackInformation? =
-                    FlutterCallbackInformation.lookupCallbackInformation(callbackHandle)
-                if (flutterCallback == null) {
-                    log("Fatal: failed to find callback")
-                    return
-                }
-                val appBundlePath: String =
-                    FlutterInjector.instance().flutterLoader().findAppBundlePath()
-                val assets = applicationContext.assets
-                backgroundFlutterEngine?.dartExecutor?.executeDartCallback(
-                    DartExecutor.DartCallback(
-                        assets,
-                        appBundlePath,
-                        flutterCallback
-                    )
-                )
-            }
-        }
-        backgroundChannel = MethodChannel(
-            backgroundFlutterEngine!!.dartExecutor,
-            "vn.hunghd/downloader_background"
-        )
-        backgroundChannel?.setMethodCallHandler(this)
+        ensureBackgroundIsolateStarted(context, inputData.getBoolean(ARG_DEBUG, debug))
     }
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
-        if (call.method.equals("didInitializeDispatcher")) {
-            synchronized(isolateStarted) {
-                while (!isolateQueue.isEmpty()) {
-                    backgroundChannel?.invokeMethod("", isolateQueue.remove())
-                }
-                isolateStarted.set(true)
-                result.success(null)
-            }
-        } else {
-            result.notImplemented()
-        }
+        handleBackgroundMethodCall(call, result)
     }
 
     override fun onStopped() {
@@ -459,9 +411,10 @@ class DownloadWorker(context: Context, params: WorkerParameters) :
                 var bytesRead: Int
                 val buffer = ByteArray(BUFFER_SIZE)
                 // using isStopped to monitor canceling task
+                val totalLength = contentLength + downloadedBytes
                 while (inputStream.read(buffer).also { bytesRead = it } != -1 && !isStopped) {
                     count += bytesRead.toLong()
-                    val progress = (count * 100 / (contentLength + downloadedBytes)).toInt()
+                    val progress = if (totalLength > 0L) (count * 100 / totalLength).toInt() else lastProgress
                     outputStream?.write(buffer, 0, bytesRead)
                     if ((lastProgress == 0 || progress > lastProgress + step || progress == 100) &&
                         progress != lastProgress
@@ -503,13 +456,19 @@ class DownloadWorker(context: Context, params: WorkerParameters) :
                             )
                         }
                     }
-                    if (clickToOpenDownloadedFile && savedFilePath != null) {
-                        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q && storage != PackageManager.PERMISSION_GRANTED) return
-                        val intent = IntentUtils.validatedFileIntent(
-                            applicationContext,
-                            savedFilePath,
-                            contentType
-                        )
+                    if (clickToOpenDownloadedFile && savedFilePath != null &&
+                        (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q || storage == PackageManager.PERMISSION_GRANTED)
+                    ) {
+                        val intent = try {
+                            IntentUtils.validatedFileIntent(
+                                applicationContext,
+                                savedFilePath,
+                                contentType
+                            )
+                        } catch (e: IllegalArgumentException) {
+                            log("Cannot create open-file intent for $savedFilePath: ${e.message}")
+                            null
+                        }
                         if (intent != null) {
                             log("Setting an intent to open the file $savedFilePath")
                             val flags: Int =
@@ -811,10 +770,10 @@ class DownloadWorker(context: Context, params: WorkerParameters) :
                         PackageManager.GET_META_DATA
                     )
                 val appIconResId: Int = applicationInfo.icon
-                return applicationInfo.metaData.getInt(
+                return applicationInfo.metaData?.getInt(
                     "vn.hunghd.flutterdownloader.NOTIFICATION_ICON",
                     appIconResId
-                )
+                ) ?: appIconResId
             } catch (e: PackageManager.NameNotFoundException) {
                 e.printStackTrace()
             }
@@ -928,24 +887,54 @@ class DownloadWorker(context: Context, params: WorkerParameters) :
                 }
             }
             log("Update notification: {notificationId: $primaryId, title: $title, status: $status, progress: $progress}")
-            NotificationManagerCompat.from(context).notify(primaryId, builder.build())
+            try {
+                NotificationManagerCompat.from(context).notify(primaryId, builder.build())
+            } catch (e: SecurityException) {
+                logError("Notification permission missing: ${e.message ?: e.javaClass.simpleName}")
+            } catch (e: RuntimeException) {
+                logError("Failed to post notification: ${e.message ?: e.javaClass.simpleName}")
+            }
             lastCallUpdateNotification = System.currentTimeMillis()
         }
     }
 
     private fun sendUpdateProcessEvent(status: DownloadStatus, progress: Int) {
+        var callbackHandle: Long = inputData.getLong(ARG_CALLBACK_HANDLE, 0)
+        if (callbackHandle == 0L) {
+            val pref = applicationContext.getSharedPreferences(
+                FlutterDownloaderPlugin.SHARED_PREFERENCES_KEY,
+                Context.MODE_PRIVATE
+            )
+            callbackHandle = pref.getLong(FlutterDownloaderPlugin.CALLBACK_HANDLE_KEY, 0)
+        }
+        if (callbackHandle == 0L) {
+            log("No callback handle registered; skipping callback event for task $id")
+            return
+        }
         val args: MutableList<Any> = ArrayList()
-        val callbackHandle: Long = inputData.getLong(ARG_CALLBACK_HANDLE, 0)
         args.add(callbackHandle)
         args.add(id.toString())
         args.add(status.ordinal)
         args.add(progress)
         synchronized(isolateStarted) {
-            if (!isolateStarted.get()) {
+            if (!isolateStarted.get() || backgroundChannel == null) {
                 isolateQueue.add(args)
+                if (backgroundFlutterEngine == null) {
+                    val isDebug = debug
+                    Handler(applicationContext.mainLooper).post {
+                        ensureBackgroundIsolateStarted(applicationContext, isDebug)
+                    }
+                }
             } else {
                 Handler(applicationContext.mainLooper).post {
-                    backgroundChannel?.invokeMethod("", args)
+                    val channel = synchronized(isolateStarted) { backgroundChannel }
+                    if (channel != null) {
+                        try {
+                            channel.invokeMethod("", args)
+                        } catch (e: Exception) {
+                            e.printStackTrace()
+                        }
+                    }
                 }
             }
         }
@@ -1086,7 +1075,107 @@ class DownloadWorker(context: Context, params: WorkerParameters) :
         private val isolateStarted = AtomicBoolean(false)
         private val isolateQueue = ArrayDeque<List<Any>>()
         private var backgroundFlutterEngine: FlutterEngine? = null
+        private var backgroundChannel: MethodChannel? = null
+        private val backgroundMethodCallHandler = MethodChannel.MethodCallHandler { call, result ->
+            handleBackgroundMethodCall(call, result)
+        }
         val DO_NOT_VERIFY = HostnameVerifier { _, _ -> true }
+
+        private fun ensureBackgroundIsolateStarted(context: Context, debug: Boolean) {
+            val appCtx = context.applicationContext ?: context
+            synchronized(isolateStarted) {
+                if (backgroundFlutterEngine != null) {
+                    return
+                }
+                val pref: SharedPreferences = appCtx.getSharedPreferences(
+                    FlutterDownloaderPlugin.SHARED_PREFERENCES_KEY,
+                    Context.MODE_PRIVATE
+                )
+                val callbackHandle: Long = pref.getLong(
+                    FlutterDownloaderPlugin.CALLBACK_DISPATCHER_HANDLE_KEY,
+                    0
+                )
+                if (callbackHandle == 0L) {
+                    if (debug) {
+                        Log.d(TAG, "Fatal: failed to find callback dispatcher handle")
+                    }
+                    return
+                }
+                var engine: FlutterEngine? = null
+                try {
+                    engine = FlutterEngine(appCtx, null, false)
+
+                    // We need to create an instance of `FlutterEngine` before looking up the
+                    // callback. If we don't, the callback cache won't be initialized and the
+                    // lookup will fail.
+                    val flutterCallback: FlutterCallbackInformation? =
+                        FlutterCallbackInformation.lookupCallbackInformation(callbackHandle)
+                    if (flutterCallback == null) {
+                        if (debug) {
+                            Log.d(TAG, "Fatal: failed to find callback")
+                        }
+                        engine.destroy()
+                        return
+                    }
+                    val appBundlePath: String =
+                        FlutterInjector.instance().flutterLoader().findAppBundlePath()
+                    val assets = appCtx.assets
+                    val channel = MethodChannel(
+                        engine.dartExecutor,
+                        "vn.hunghd/downloader_background"
+                    )
+                    channel.setMethodCallHandler(backgroundMethodCallHandler)
+                    backgroundFlutterEngine = engine
+                    backgroundChannel = channel
+                    engine.dartExecutor.executeDartCallback(
+                        DartExecutor.DartCallback(
+                            assets,
+                            appBundlePath,
+                            flutterCallback
+                        )
+                    )
+                } catch (e: Exception) {
+                    if (debug) {
+                        Log.e(
+                            TAG,
+                            "Failed to start background isolate: ${e.message ?: e.javaClass.simpleName}"
+                        )
+                    }
+                    backgroundFlutterEngine = null
+                    backgroundChannel = null
+                    isolateStarted.set(false)
+                    try {
+                        engine?.destroy()
+                    } catch (destroyError: Exception) {
+                        destroyError.printStackTrace()
+                    }
+                    e.printStackTrace()
+                }
+            }
+        }
+
+        private fun handleBackgroundMethodCall(call: MethodCall, result: MethodChannel.Result) {
+            if (call.method == "didInitializeDispatcher") {
+                val pendingEvents: List<List<Any>>
+                val channel: MethodChannel?
+                synchronized(isolateStarted) {
+                    pendingEvents = ArrayList(isolateQueue)
+                    isolateQueue.clear()
+                    isolateStarted.set(true)
+                    channel = backgroundChannel
+                }
+                for (event in pendingEvents) {
+                    try {
+                        channel?.invokeMethod("", event)
+                    } catch (e: Exception) {
+                        e.printStackTrace()
+                    }
+                }
+                result.success(null)
+            } else {
+                result.notImplemented()
+            }
+        }
 
         /**
          * Trust every server - dont check for any certificate

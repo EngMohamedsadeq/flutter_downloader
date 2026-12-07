@@ -377,6 +377,12 @@ class FlutterDownloader {
   /// type which is called whenever the status or progress value of a download
   /// task has been changed.
   ///
+  /// Annotate [callback] with `@pragma('vm:entry-point')` to prevent it from
+  /// being removed or blocked in AOT/release builds and Flutter 3.29+. Using a
+  /// top-level function is recommended; if [callback] is a `static` method on
+  /// a class, the enclosing class must also be annotated with
+  /// `@pragma('vm:entry-point')`.
+  ///
   /// Your UI is rendered on the main isolate, while download events come from a
   /// background isolate (in other words, code in [callback] is run in the
   /// background isolate), so you have to handle the communication between two
@@ -385,34 +391,35 @@ class FlutterDownloader {
   /// Example:
   ///
   /// ```dart
-  ///ReceivePort _port = ReceivePort();
+  /// @pragma('vm:entry-point')
+  /// void downloadCallback(
+  ///   String id,
+  ///   int status,
+  ///   int progress,
+  /// ) {
+  ///   final SendPort? send = IsolateNameServer.lookupPortByName(
+  ///     'downloader_send_port',
+  ///   );
+  ///   send?.send([id, status, progress]);
+  /// }
   ///
-  ///@override
-  ///void initState() {
-  ///  super.initState();
+  /// final ReceivePort _port = ReceivePort();
   ///
-  ///  IsolateNameServer.registerPortWithName(_port.sendPort, 'downloader_send_port');
-  ///  _port.listen((dynamic data) {
-  ///     String id = data[0];
-  ///     DownloadTaskStatus status = DownloadTaskStatus(data[1]);
-  ///     int progress = data[2];
-  ///     setState((){ });
-  ///  });
+  /// @override
+  /// void initState() {
+  ///   super.initState();
   ///
-  ///  FlutterDownloader.registerCallback(downloadCallback);
-  ///}
+  ///   IsolateNameServer.registerPortWithName(_port.sendPort, 'downloader_send_port');
+  ///   _port.listen((dynamic data) {
+  ///     final String id = data[0] as String;
+  ///     final DownloadTaskStatus status = DownloadTaskStatus.fromInt(data[1] as int);
+  ///     final int progress = data[2] as int;
+  ///     setState(() {});
+  ///   });
   ///
-  ///static void downloadCallback(
-  ///  String id,
-  ///  int status,
-  ///  int progress,
-  ///  ) {
-  ///    final SendPort send = IsolateNameServer.lookupPortByName(
-  ///    'downloader_send_port',
-  ///  );
-  ///  send.send([id, status, progress]);
-  ///}
-  ///```
+  ///   FlutterDownloader.registerCallback(downloadCallback);
+  /// }
+  /// ```
   static Future<void> registerCallback(
     DownloadCallback callback, {
     int step = 10,

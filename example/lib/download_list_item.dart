@@ -26,6 +26,7 @@ class DownloadListItem extends StatelessWidget {
       );
     } else if (task.status == DownloadTaskStatus.running) {
       return Row(
+        mainAxisSize: MainAxisSize.min,
         children: [
           Text('${task.progress}%'),
           IconButton(
@@ -38,6 +39,7 @@ class DownloadListItem extends StatelessWidget {
       );
     } else if (task.status == DownloadTaskStatus.paused) {
       return Row(
+        mainAxisSize: MainAxisSize.min,
         children: [
           Text('${task.progress}%'),
           IconButton(
@@ -115,41 +117,39 @@ class DownloadListItem extends StatelessWidget {
           : null,
       child: Container(
         padding: const EdgeInsets.only(left: 16, right: 8),
-        child: InkWell(
-          child: Stack(
-            children: [
-              SizedBox(
-                width: double.infinity,
-                height: 64,
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        data!.name!,
-                        maxLines: 1,
-                        softWrap: true,
-                        overflow: TextOverflow.ellipsis,
-                      ),
+        child: Stack(
+          children: [
+            SizedBox(
+              width: double.infinity,
+              height: 64,
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      data!.name!,
+                      maxLines: 1,
+                      softWrap: true,
+                      overflow: TextOverflow.ellipsis,
                     ),
-                    Padding(
-                      padding: const EdgeInsets.only(left: 8),
-                      child: _buildTrailing(data!.task!),
-                    ),
-                  ],
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.only(left: 8),
+                    child: _buildTrailing(data!.task!),
+                  ),
+                ],
+              ),
+            ),
+            if (data!.task!.status == DownloadTaskStatus.running ||
+                data!.task!.status == DownloadTaskStatus.paused)
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                child: LinearProgressIndicator(
+                  value: data!.task!.progress! / 100,
                 ),
               ),
-              if (data!.task!.status == DownloadTaskStatus.running ||
-                  data!.task!.status == DownloadTaskStatus.paused)
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: 0,
-                  child: LinearProgressIndicator(
-                    value: data!.task!.progress! / 100,
-                  ),
-                ),
-            ],
-          ),
+          ],
         ),
       ),
     );

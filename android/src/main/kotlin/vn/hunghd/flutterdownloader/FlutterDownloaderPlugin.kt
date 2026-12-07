@@ -34,6 +34,7 @@ class FlutterDownloaderPlugin : MethodChannel.MethodCallHandler, FlutterPlugin {
     private var context: Context? = null
     private var callbackHandle: Long = 0
     private var step = 0
+    private var stepConfigured = false
     private var debugMode = 0
     private var ignoreSsl = 0
     private val initializationLock = Any()
@@ -115,8 +116,8 @@ class FlutterDownloaderPlugin : MethodChannel.MethodCallHandler, FlutterPlugin {
                         openFileFromNotification
                     )
                     .putBoolean(DownloadWorker.ARG_IS_RESUME, isResume)
-                    .putLong(DownloadWorker.ARG_CALLBACK_HANDLE, callbackHandle)
-                    .putInt(DownloadWorker.ARG_STEP, step)
+                    .putLong(DownloadWorker.ARG_CALLBACK_HANDLE, resolvedCallbackHandle())
+                    .putInt(DownloadWorker.ARG_STEP, resolvedStep())
                     .putBoolean(DownloadWorker.ARG_DEBUG, debugMode == 1)
                     .putBoolean(DownloadWorker.ARG_IGNORESSL, ignoreSsl == 1)
                     .putBoolean(
@@ -148,10 +149,38 @@ class FlutterDownloaderPlugin : MethodChannel.MethodCallHandler, FlutterPlugin {
         result.success(null)
     }
 
+    private fun resolvedCallbackHandle(): Long {
+        if (callbackHandle == 0L) {
+            val pref =
+                context?.getSharedPreferences(SHARED_PREFERENCES_KEY, Context.MODE_PRIVATE)
+            callbackHandle = pref?.getLong(CALLBACK_HANDLE_KEY, 0L) ?: 0L
+        }
+        return callbackHandle
+    }
+
+    private fun resolvedStep(): Int {
+        if (!stepConfigured) {
+            val pref =
+                context?.getSharedPreferences(SHARED_PREFERENCES_KEY, Context.MODE_PRIVATE)
+            if (pref != null && pref.contains(STEP_KEY)) {
+                step = pref.getInt(STEP_KEY, step)
+                stepConfigured = true
+            }
+        }
+        return step
+    }
+
     private fun registerCallback(call: MethodCall, result: MethodChannel.Result) {
         val args = call.arguments as List<*>
         callbackHandle = args[0].toString().toLong()
         step = args[1].toString().toInt()
+        stepConfigured = true
+        val pref =
+            context?.getSharedPreferences(SHARED_PREFERENCES_KEY, Context.MODE_PRIVATE)
+        val editor = pref?.edit()
+        editor?.putLong(CALLBACK_HANDLE_KEY, callbackHandle)
+        editor?.putInt(STEP_KEY, step)
+        editor?.apply()
         result.success(null)
     }
 
@@ -183,10 +212,7 @@ class FlutterDownloaderPlugin : MethodChannel.MethodCallHandler, FlutterPlugin {
             timeout,
             allowCellular = allowCellular
         )
-        WorkManager.getInstance(requireContext()).enqueue(request)
         val taskId: String = request.id.toString()
-        result.success(taskId)
-        sendUpdateProgress(taskId, DownloadStatus.ENQUEUED, 0)
         taskDao!!.insertOrUpdateNewTask(
             taskId,
             url,
@@ -200,6 +226,9 @@ class FlutterDownloaderPlugin : MethodChannel.MethodCallHandler, FlutterPlugin {
             saveInPublicStorage,
             allowCellular = allowCellular
         )
+        WorkManager.getInstance(requireContext()).enqueue(request)
+        result.success(taskId)
+        sendUpdateProgress(taskId, DownloadStatus.ENQUEUED, 0)
     }
 
     private fun loadTasks(result: MethodChannel.Result) {
@@ -453,5 +482,7 @@ class FlutterDownloaderPlugin : MethodChannel.MethodCallHandler, FlutterPlugin {
         private const val TAG = "flutter_download_task"
         const val SHARED_PREFERENCES_KEY = "vn.hunghd.downloader.pref"
         const val CALLBACK_DISPATCHER_HANDLE_KEY = "callback_dispatcher_handle_key"
+        const val CALLBACK_HANDLE_KEY = "callback_handle_key"
+        const val STEP_KEY = "callback_step_key"
     }
 }

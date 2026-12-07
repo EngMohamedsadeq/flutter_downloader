@@ -499,7 +499,8 @@ Register a callback to receive download progress and status updates:
 await FlutterDownloader.registerCallback(downloadCallback);
 ```
 
-The callback must be a top-level or static function.
+The callback must be a top-level or static function. A top-level function
+annotated with `@pragma('vm:entry-point')` is recommended.
 
 Download callbacks execute in a background isolate, while the application UI
 runs in the main isolate.
@@ -513,46 +514,8 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_downloader_compat/flutter_downloader_compat.dart';
 
-final ReceivePort _port = ReceivePort();
-
-@override
-void initState() {
-  super.initState();
-
-  IsolateNameServer.registerPortWithName(
-    _port.sendPort,
-    'downloader_send_port',
-  );
-
-  _port.listen((dynamic data) {
-    final String id = data[0] as String;
-    final DownloadTaskStatus status =
-        DownloadTaskStatus.fromInt(data[1] as int);
-    final int progress = data[2] as int;
-
-    if (!mounted) return;
-
-    setState(() {
-      // Update the corresponding download task.
-    });
-  });
-
-  FlutterDownloader.registerCallback(downloadCallback);
-}
-
-@override
-void dispose() {
-  IsolateNameServer.removePortNameMapping(
-    'downloader_send_port',
-  );
-
-  _port.close();
-
-  super.dispose();
-}
-
 @pragma('vm:entry-point')
-static void downloadCallback(
+void downloadCallback(
   String id,
   int status,
   int progress,
@@ -564,13 +527,73 @@ static void downloadCallback(
 
   send?.send([id, status, progress]);
 }
-```
 
-Place the lifecycle methods and static callback inside your StatefulWidget's
-`State` class, with the imports at the top of the file.
+class MyDownloadWidget extends StatefulWidget {
+  const MyDownloadWidget({super.key});
+
+  @override
+  State<MyDownloadWidget> createState() => _MyDownloadWidgetState();
+}
+
+class _MyDownloadWidgetState extends State<MyDownloadWidget> {
+  final ReceivePort _port = ReceivePort();
+
+  @override
+  void initState() {
+    super.initState();
+
+    IsolateNameServer.registerPortWithName(
+      _port.sendPort,
+      'downloader_send_port',
+    );
+
+    _port.listen((dynamic data) {
+      final String id = data[0] as String;
+      final DownloadTaskStatus status =
+          DownloadTaskStatus.fromInt(data[1] as int);
+      final int progress = data[2] as int;
+
+      if (!mounted) return;
+
+      setState(() {
+        // Update the corresponding download task.
+      });
+    });
+
+    FlutterDownloader.registerCallback(downloadCallback);
+  }
+
+  @override
+  void dispose() {
+    IsolateNameServer.removePortNameMapping(
+      'downloader_send_port',
+    );
+
+    _port.close();
+
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return const SizedBox.shrink();
+  }
+}
+```
 
 The `@pragma('vm:entry-point')` annotation is required to prevent the
 callback from being removed by tree shaking in release builds.
+
+> [!IMPORTANT]
+> On Flutter 3.29+ (Dart 3.7+), if you place `downloadCallback` as a `static`
+> method inside a class (instead of a top-level function), you must annotate
+> **both** the enclosing class and the `static` method with
+> `@pragma('vm:entry-point')`.
+>
+> Also note that `IsolateNameServer` port updates are only delivered while the
+> UI isolate is alive. On Android devices with aggressive background/battery
+> restrictions, call `FlutterDownloader.loadTasks()` on app startup and when
+> returning to the foreground (`AppLifecycleState.resumed`) to sync task states.
 
 ### Load all download tasks
 
