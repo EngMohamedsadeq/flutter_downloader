@@ -18,4 +18,7 @@ object TaskEntry : BaseColumns {
     const val COLUMN_NAME_TIME_CREATED = "time_created"
     const val COLUMN_SAVE_IN_PUBLIC_STORAGE = "save_in_public_storage"
     const val COLUMN_ALLOW_CELLULAR = "allow_cellular"
+    const val COLUMN_PUBLIC_URI = "public_uri"
+    const val COLUMN_PAUSED_BY_USER = "paused_by_user"
+    const val COLUMN_CANCELED_BY_USER = "canceled_by_user"
 }

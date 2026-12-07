@@ -23,34 +23,55 @@ class FlutterDownloaderInitializer : ContentProvider() {
         val maximumConcurrentTask = getMaxConcurrentTaskMetadata(context)
         WorkManager.initialize(
             context,
-            Configuration.Builder()
+            Configuration
+                .Builder()
                 .setExecutor(Executors.newFixedThreadPool(maximumConcurrentTask))
-                .build()
+                .build(),
         )
         return true
     }
 
-    override fun query(uri: Uri, strings: Array<String>?, s: String?, strings1: Array<String>?, s1: String?): Nothing? = null
+    override fun query(
+        uri: Uri,
+        strings: Array<String>?,
+        s: String?,
+        strings1: Array<String>?,
+        s1: String?,
+    ): Nothing? = null
 
     override fun getType(uri: Uri): Nothing? = null
 
-    override fun insert(uri: Uri, contentValues: ContentValues?): Uri? = null
+    override fun insert(
+        uri: Uri,
+        contentValues: ContentValues?,
+    ): Uri? = null
 
-    override fun delete(uri: Uri, s: String?, strings: Array<String>?) = 0
+    override fun delete(
+        uri: Uri,
+        s: String?,
+        strings: Array<String>?,
+    ) = 0
 
-    override fun update(uri: Uri, contentValues: ContentValues?, s: String?, strings: Array<String>?) = 0
+    override fun update(
+        uri: Uri,
+        contentValues: ContentValues?,
+        s: String?,
+        strings: Array<String>?,
+    ) = 0
 
     private fun getMaxConcurrentTaskMetadata(context: Context): Int {
         try {
-            val providerInfo = context.packageManager.getProviderInfo(
-                ComponentName(context, "vn.hunghd.flutterdownloader.FlutterDownloaderInitializer"),
-                PackageManager.GET_META_DATA
-            )
+            val providerInfo =
+                context.packageManager.getProviderInfo(
+                    ComponentName(context, "vn.hunghd.flutterdownloader.FlutterDownloaderInitializer"),
+                    PackageManager.GET_META_DATA,
+                )
             val bundle = providerInfo.metaData
-            val max = bundle.getInt(
-                "vn.hunghd.flutterdownloader.MAX_CONCURRENT_TASKS",
-                DEFAULT_MAX_CONCURRENT_TASKS
-            )
+            val max =
+                bundle.getInt(
+                    "vn.hunghd.flutterdownloader.MAX_CONCURRENT_TASKS",
+                    DEFAULT_MAX_CONCURRENT_TASKS,
+                )
             Log.d(TAG, "MAX_CONCURRENT_TASKS = $max")
             return max
         } catch (e: NameNotFoundException) {

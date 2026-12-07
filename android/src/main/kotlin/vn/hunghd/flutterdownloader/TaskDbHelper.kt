@@ -5,19 +5,28 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import android.provider.BaseColumns
 
-class TaskDbHelper private constructor(context: Context) :
-    SQLiteOpenHelper(context, DATABASE_NAME, null, DATABASE_VERSION) {
+class TaskDbHelper private constructor(
+    context: Context,
+) : SQLiteOpenHelper(context, DATABASE_NAME, null, DATABASE_VERSION) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(SQL_CREATE_ENTRIES)
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+    override fun onUpgrade(
+        db: SQLiteDatabase,
+        oldVersion: Int,
+        newVersion: Int,
+    ) {
         update1to2(db, oldVersion)
         update2to3(db, oldVersion)
         update3to4(db, oldVersion)
+        update4to5(db, oldVersion)
     }
 
-    private fun update1to2(db: SQLiteDatabase, oldVersion: Int) {
+    private fun update1to2(
+        db: SQLiteDatabase,
+        oldVersion: Int,
+    ) {
         if (oldVersion > 1) {
             return
         }
@@ -25,26 +34,74 @@ class TaskDbHelper private constructor(context: Context) :
         onCreate(db)
     }
 
-    private fun update2to3(db: SQLiteDatabase, oldVersion: Int) {
+    private fun update2to3(
+        db: SQLiteDatabase,
+        oldVersion: Int,
+    ) {
         if (oldVersion > 2) {
             return
         }
-        db.execSQL("ALTER TABLE " + TaskEntry.TABLE_NAME + " ADD COLUMN " + TaskEntry.COLUMN_SAVE_IN_PUBLIC_STORAGE + " TINYINT DEFAULT 0")
+        addColumnIfMissing(db, TaskEntry.COLUMN_SAVE_IN_PUBLIC_STORAGE, "TINYINT DEFAULT 0")
     }
 
-    private fun update3to4(db: SQLiteDatabase, oldVersion: Int) {
+    private fun update3to4(
+        db: SQLiteDatabase,
+        oldVersion: Int,
+    ) {
         if (oldVersion > 3) {
             return
         }
-        db.execSQL("ALTER TABLE ${TaskEntry.TABLE_NAME} ADD COLUMN ${TaskEntry.COLUMN_ALLOW_CELLULAR} TINYINT DEFAULT 1")
+        addColumnIfMissing(db, TaskEntry.COLUMN_ALLOW_CELLULAR, "TINYINT DEFAULT 1")
     }
 
-    override fun onDowngrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+    private fun update4to5(
+        db: SQLiteDatabase,
+        oldVersion: Int,
+    ) {
+        if (oldVersion > 4) {
+            return
+        }
+        addColumnIfMissing(db, TaskEntry.COLUMN_PUBLIC_URI, "TEXT")
+        addColumnIfMissing(db, TaskEntry.COLUMN_PAUSED_BY_USER, "TINYINT DEFAULT 0")
+        addColumnIfMissing(db, TaskEntry.COLUMN_CANCELED_BY_USER, "TINYINT DEFAULT 0")
+    }
+
+    private fun addColumnIfMissing(
+        db: SQLiteDatabase,
+        columnName: String,
+        columnDefinition: String,
+    ) {
+        if (hasColumn(db, columnName)) {
+            return
+        }
+        db.execSQL("ALTER TABLE ${TaskEntry.TABLE_NAME} ADD COLUMN $columnName $columnDefinition")
+    }
+
+    private fun hasColumn(
+        db: SQLiteDatabase,
+        columnName: String,
+    ): Boolean {
+        db.rawQuery("PRAGMA table_info(${TaskEntry.TABLE_NAME})", null).use { cursor ->
+            val nameIndex = cursor.getColumnIndex("name")
+            while (cursor.moveToNext()) {
+                if (nameIndex != -1 && cursor.getString(nameIndex) == columnName) {
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
+    override fun onDowngrade(
+        db: SQLiteDatabase,
+        oldVersion: Int,
+        newVersion: Int,
+    ) {
         onUpgrade(db, oldVersion, newVersion)
     }
 
     companion object {
-        const val DATABASE_VERSION = 4
+        const val DATABASE_VERSION = 5
         const val DATABASE_NAME = "download_tasks.db"
         private var instance: TaskDbHelper? = null
         private const val SQL_CREATE_ENTRIES = (
@@ -63,9 +120,12 @@ class TaskDbHelper private constructor(context: Context) :
                 TaskEntry.COLUMN_NAME_OPEN_FILE_FROM_NOTIFICATION + " TINYINT DEFAULT 0, " +
                 TaskEntry.COLUMN_NAME_TIME_CREATED + " INTEGER DEFAULT 0, " +
                 TaskEntry.COLUMN_SAVE_IN_PUBLIC_STORAGE + " TINYINT DEFAULT 0, " +
-                TaskEntry.COLUMN_ALLOW_CELLULAR + " TINYINT DEFAULT 1" +
+                TaskEntry.COLUMN_ALLOW_CELLULAR + " TINYINT DEFAULT 1, " +
+                TaskEntry.COLUMN_PUBLIC_URI + " TEXT, " +
+                TaskEntry.COLUMN_PAUSED_BY_USER + " TINYINT DEFAULT 0, " +
+                TaskEntry.COLUMN_CANCELED_BY_USER + " TINYINT DEFAULT 0" +
                 ")"
-            )
+        )
         private const val SQL_DELETE_ENTRIES = "DROP TABLE IF EXISTS ${TaskEntry.TABLE_NAME}"
 
         fun getInstance(ctx: Context?): TaskDbHelper {

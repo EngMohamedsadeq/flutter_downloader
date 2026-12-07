@@ -1,10 +1,12 @@
+// Uses material.dart because material_ui requires adding an extra dependency.
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_downloader_compat/flutter_downloader_compat.dart';
 import 'package:flutter_downloader_example/home_page.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await FlutterDownloader.initialize(debug: true, ignoreSsl: false);
+  await FlutterDownloader.initialize(debug: true);
 
   runApp(const MyApp());
 }

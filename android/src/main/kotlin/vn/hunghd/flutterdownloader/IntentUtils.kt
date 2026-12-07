@@ -13,14 +13,19 @@ import java.net.URLConnection
 import kotlin.jvm.Synchronized
 
 object IntentUtils {
-    private fun buildIntent(context: Context, file: File, mime: String?): Intent {
+    private fun buildIntent(
+        context: Context,
+        file: File,
+        mime: String?,
+    ): Intent {
         val intent = Intent(Intent.ACTION_VIEW)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            val uri = FileProvider.getUriForFile(
-                context,
-                context.packageName + ".flutter_downloader.provider",
-                file
-            )
+            val uri =
+                FileProvider.getUriForFile(
+                    context,
+                    context.packageName + ".flutter_downloader.provider",
+                    file,
+                )
             intent.setDataAndType(uri, mime)
         } else {
             intent.setDataAndType(Uri.fromFile(file), mime)
@@ -31,7 +36,11 @@ object IntentUtils {
     }
 
     @Synchronized
-    fun validatedFileIntent(context: Context, path: String, contentType: String?): Intent? {
+    fun validatedFileIntent(
+        context: Context,
+        path: String,
+        contentType: String?,
+    ): Intent? {
         val file = File(path)
         var intent = buildIntent(context, file, contentType)
         if (canBeHandled(context, intent)) {
@@ -63,7 +72,10 @@ object IntentUtils {
         return null
     }
 
-    private fun canBeHandled(context: Context, intent: Intent): Boolean {
+    private fun canBeHandled(
+        context: Context,
+        intent: Intent,
+    ): Boolean {
         val manager = context.packageManager
         val results = manager.queryIntentActivities(intent, 0)
         // return if there is at least one app that can handle this intent

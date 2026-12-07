@@ -24,11 +24,13 @@ import java.io.File
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 
-private const val invalidTaskId = "invalid_task_id"
-private const val invalidStatus = "invalid_status"
-private const val invalidData = "invalid_data"
+private const val INVALID_TASK_ID = "invalid_task_id"
+private const val INVALID_STATUS = "invalid_status"
+private const val INVALID_DATA = "invalid_data"
 
-class FlutterDownloaderPlugin : MethodChannel.MethodCallHandler, FlutterPlugin {
+class FlutterDownloaderPlugin :
+    MethodChannel.MethodCallHandler,
+    FlutterPlugin {
     private var flutterChannel: MethodChannel? = null
     private var taskDao: TaskDao? = null
     private var context: Context? = null
@@ -39,7 +41,10 @@ class FlutterDownloaderPlugin : MethodChannel.MethodCallHandler, FlutterPlugin {
     private var ignoreSsl = 0
     private val initializationLock = Any()
 
-    private fun onAttachedToEngine(applicationContext: Context?, messenger: BinaryMessenger) {
+    private fun onAttachedToEngine(
+        applicationContext: Context?,
+        messenger: BinaryMessenger,
+    ) {
         synchronized(initializationLock) {
             if (flutterChannel != null) {
                 return
@@ -52,7 +57,10 @@ class FlutterDownloaderPlugin : MethodChannel.MethodCallHandler, FlutterPlugin {
         }
     }
 
-    override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
+    override fun onMethodCall(
+        call: MethodCall,
+        result: MethodChannel.Result,
+    ) {
         when (call.method) {
             "initialize" -> initialize(call, result)
             "registerCallback" -> registerCallback(call, result)
@@ -93,19 +101,21 @@ class FlutterDownloaderPlugin : MethodChannel.MethodCallHandler, FlutterPlugin {
         requiresStorageNotLow: Boolean,
         saveInPublicStorage: Boolean,
         timeout: Int,
-        allowCellular: Boolean
-    ): WorkRequest {
-        return OneTimeWorkRequest.Builder(DownloadWorker::class.java)
+        allowCellular: Boolean,
+    ): WorkRequest =
+        OneTimeWorkRequest
+            .Builder(DownloadWorker::class.java)
             .setConstraints(
-                Constraints.Builder()
+                Constraints
+                    .Builder()
                     .setRequiresStorageNotLow(requiresStorageNotLow)
                     .setRequiredNetworkType(if (allowCellular) NetworkType.CONNECTED else NetworkType.UNMETERED)
-                    .build()
-            )
-            .addTag(TAG)
+                    .build(),
+            ).addTag(TAG)
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 10, TimeUnit.SECONDS)
             .setInputData(
-                Data.Builder()
+                Data
+                    .Builder()
                     .putString(DownloadWorker.ARG_URL, url)
                     .putString(DownloadWorker.ARG_SAVED_DIR, savedDir)
                     .putString(DownloadWorker.ARG_FILE_NAME, filename)
@@ -113,24 +123,24 @@ class FlutterDownloaderPlugin : MethodChannel.MethodCallHandler, FlutterPlugin {
                     .putBoolean(DownloadWorker.ARG_SHOW_NOTIFICATION, showNotification)
                     .putBoolean(
                         DownloadWorker.ARG_OPEN_FILE_FROM_NOTIFICATION,
-                        openFileFromNotification
-                    )
-                    .putBoolean(DownloadWorker.ARG_IS_RESUME, isResume)
+                        openFileFromNotification,
+                    ).putBoolean(DownloadWorker.ARG_IS_RESUME, isResume)
                     .putLong(DownloadWorker.ARG_CALLBACK_HANDLE, resolvedCallbackHandle())
                     .putInt(DownloadWorker.ARG_STEP, resolvedStep())
                     .putBoolean(DownloadWorker.ARG_DEBUG, debugMode == 1)
                     .putBoolean(DownloadWorker.ARG_IGNORESSL, ignoreSsl == 1)
                     .putBoolean(
                         DownloadWorker.ARG_SAVE_IN_PUBLIC_STORAGE,
-                        saveInPublicStorage
-                    )
-                    .putInt(DownloadWorker.ARG_TIMEOUT, timeout)
-                    .build()
-            )
-            .build()
-    }
+                        saveInPublicStorage,
+                    ).putInt(DownloadWorker.ARG_TIMEOUT, timeout)
+                    .build(),
+            ).build()
 
-    private fun sendUpdateProgress(id: String, status: DownloadStatus, progress: Int) {
+    private fun sendUpdateProgress(
+        id: String,
+        status: DownloadStatus,
+        progress: Int,
+    ) {
         val args: MutableMap<String, Any> = HashMap()
         args["task_id"] = id
         args["status"] = status.ordinal
@@ -138,7 +148,10 @@ class FlutterDownloaderPlugin : MethodChannel.MethodCallHandler, FlutterPlugin {
         flutterChannel?.invokeMethod("updateProgress", args)
     }
 
-    private fun initialize(call: MethodCall, result: MethodChannel.Result) {
+    private fun initialize(
+        call: MethodCall,
+        result: MethodChannel.Result,
+    ) {
         val args = call.arguments as List<*>
         val callbackHandle = args[0].toString().toLong()
         debugMode = args[1].toString().toInt()
@@ -170,7 +183,10 @@ class FlutterDownloaderPlugin : MethodChannel.MethodCallHandler, FlutterPlugin {
         return step
     }
 
-    private fun registerCallback(call: MethodCall, result: MethodChannel.Result) {
+    private fun registerCallback(
+        call: MethodCall,
+        result: MethodChannel.Result,
+    ) {
         val args = call.arguments as List<*>
         callbackHandle = args[0].toString().toLong()
         step = args[1].toString().toInt()
@@ -184,11 +200,15 @@ class FlutterDownloaderPlugin : MethodChannel.MethodCallHandler, FlutterPlugin {
         result.success(null)
     }
 
-    private fun <T> MethodCall.requireArgument(key: String): T = requireNotNull(argument(key)) {
-        "Required key '$key' was null"
-    }
+    private fun <T> MethodCall.requireArgument(key: String): T =
+        requireNotNull(argument(key)) {
+            "Required key '$key' was null"
+        }
 
-    private fun enqueue(call: MethodCall, result: MethodChannel.Result) {
+    private fun enqueue(
+        call: MethodCall,
+        result: MethodChannel.Result,
+    ) {
         val url: String = call.requireArgument("url")
         val savedDir: String = call.requireArgument("saved_dir")
         val filename: String? = call.argument("file_name")
@@ -199,19 +219,20 @@ class FlutterDownloaderPlugin : MethodChannel.MethodCallHandler, FlutterPlugin {
         val requiresStorageNotLow: Boolean = call.requireArgument("requires_storage_not_low")
         val saveInPublicStorage: Boolean = call.requireArgument("save_in_public_storage")
         val allowCellular: Boolean = call.requireArgument("allow_cellular")
-        val request: WorkRequest = buildRequest(
-            url,
-            savedDir,
-            filename,
-            headers,
-            showNotification,
-            openFileFromNotification,
-            false,
-            requiresStorageNotLow,
-            saveInPublicStorage,
-            timeout,
-            allowCellular = allowCellular
-        )
+        val request: WorkRequest =
+            buildRequest(
+                url,
+                savedDir,
+                filename,
+                headers,
+                showNotification,
+                openFileFromNotification,
+                false,
+                requiresStorageNotLow,
+                saveInPublicStorage,
+                timeout,
+                allowCellular = allowCellular,
+            )
         val taskId: String = request.id.toString()
         taskDao!!.insertOrUpdateNewTask(
             taskId,
@@ -224,98 +245,181 @@ class FlutterDownloaderPlugin : MethodChannel.MethodCallHandler, FlutterPlugin {
             showNotification,
             openFileFromNotification,
             saveInPublicStorage,
-            allowCellular = allowCellular
+            allowCellular = allowCellular,
         )
         WorkManager.getInstance(requireContext()).enqueue(request)
         result.success(taskId)
         sendUpdateProgress(taskId, DownloadStatus.ENQUEUED, 0)
     }
 
+    private fun toTaskMapList(tasks: List<DownloadTask>): List<Map<String, Any?>> {
+        val array: MutableList<Map<String, Any?>> = ArrayList(tasks.size)
+        for (task in tasks) {
+            val item: MutableMap<String, Any?> = HashMap()
+            item["task_id"] = task.taskId
+            item["status"] = task.status.ordinal
+            item["progress"] = task.progress
+            item["url"] = task.url
+            item["file_name"] = task.filename
+            item["saved_dir"] = task.savedDir
+            item["time_created"] = task.timeCreated
+            item["allow_cellular"] = task.allowCellular
+            array.add(item)
+        }
+        return array
+    }
+
+    private fun reconcileStoppedTasks(tasks: List<DownloadTask>) {
+        val appContext = context ?: return
+        val hasActiveTask =
+            tasks.any {
+                it.status == DownloadStatus.ENQUEUED || it.status == DownloadStatus.RUNNING
+            }
+        if (!hasActiveTask) {
+            return
+        }
+        val workInfosById =
+            try {
+                WorkManager
+                    .getInstance(appContext)
+                    .getWorkInfosByTag(TAG)
+                    .get(500, TimeUnit.MILLISECONDS)
+                    .associateBy { it.id.toString() }
+            } catch (_: Exception) {
+                return
+            }
+        val now = System.currentTimeMillis()
+        for (task in tasks) {
+            if (task.status != DownloadStatus.ENQUEUED && task.status != DownloadStatus.RUNNING) {
+                continue
+            }
+            val info = workInfosById[task.taskId]
+            val isStaleMissing = info == null && (now - task.timeCreated > STALE_TASK_GRACE_MS)
+            val isDead = (info != null && info.state.isFinished) || isStaleMissing
+            if (!isDead) {
+                continue
+            }
+            // Re-read from DB to avoid racing with a worker that just completed/updated status.
+            val freshTask = taskDao?.loadTask(task.taskId) ?: continue
+            task.status = freshTask.status
+            task.progress = freshTask.progress
+            task.filename = freshTask.filename
+            task.savedDir = freshTask.savedDir
+            task.resumable = freshTask.resumable
+            task.publicUri = freshTask.publicUri
+            task.pausedByUser = freshTask.pausedByUser
+            task.canceledByUser = freshTask.canceledByUser
+            if (freshTask.status != DownloadStatus.ENQUEUED && freshTask.status != DownloadStatus.RUNNING) {
+                continue
+            }
+            if (freshTask.canceledByUser) {
+                taskDao?.updateTask(task.taskId, DownloadStatus.CANCELED, -1)
+                task.status = DownloadStatus.CANCELED
+                task.resumable = false
+                continue
+            }
+            if (freshTask.pausedByUser) {
+                taskDao?.updateTask(task.taskId, DownloadStatus.PAUSED, freshTask.progress)
+                taskDao?.markTaskPausedByUser(task.taskId)
+                task.status = DownloadStatus.PAUSED
+                task.resumable = true
+                continue
+            }
+            val partial = DownloadStorageHelper.findPartialDownload(appContext, freshTask)
+            if (partial != null && partial.bytesDownloaded > 0L) {
+                taskDao?.markTaskPausedBySystem(task.taskId, freshTask.progress)
+                task.status = DownloadStatus.PAUSED
+                task.resumable = true
+            } else {
+                if (partial != null && partial.bytesDownloaded == 0L) {
+                    partial.publicUri?.let { DownloadStorageHelper.deletePublicUriQuietly(appContext, it) }
+                    partial.filePath?.let { DownloadStorageHelper.deleteFileQuietly(File(it)) }
+                }
+                taskDao?.updateTask(task.taskId, DownloadStatus.FAILED, freshTask.progress)
+                task.status = DownloadStatus.FAILED
+                task.resumable = false
+            }
+        }
+    }
+
     private fun loadTasks(result: MethodChannel.Result) {
         val tasks = taskDao!!.loadAllTasks()
-        val array: MutableList<Map<*, *>> = ArrayList()
-        for (task in tasks) {
-            val item: MutableMap<String, Any?> = HashMap()
-            item["task_id"] = task.taskId
-            item["status"] = task.status.ordinal
-            item["progress"] = task.progress
-            item["url"] = task.url
-            item["file_name"] = task.filename
-            item["saved_dir"] = task.savedDir
-            item["time_created"] = task.timeCreated
-            item["allow_cellular"] = task.allowCellular
-            array.add(item)
-        }
-        result.success(array)
+        reconcileStoppedTasks(tasks)
+        result.success(toTaskMapList(tasks))
     }
 
-    private fun loadTasksWithRawQuery(call: MethodCall, result: MethodChannel.Result) {
+    private fun loadTasksWithRawQuery(
+        call: MethodCall,
+        result: MethodChannel.Result,
+    ) {
         val query: String = call.requireArgument("query")
         val tasks = taskDao!!.loadTasksWithRawQuery(query)
-        val array: MutableList<Map<*, *>> = ArrayList()
-        for (task in tasks) {
-            val item: MutableMap<String, Any?> = HashMap()
-            item["task_id"] = task.taskId
-            item["status"] = task.status.ordinal
-            item["progress"] = task.progress
-            item["url"] = task.url
-            item["file_name"] = task.filename
-            item["saved_dir"] = task.savedDir
-            item["time_created"] = task.timeCreated
-            item["allow_cellular"] = task.allowCellular
-            array.add(item)
-        }
-        result.success(array)
+        reconcileStoppedTasks(tasks)
+        result.success(toTaskMapList(tasks))
     }
 
-    private fun cancel(call: MethodCall, result: MethodChannel.Result) {
+    private fun cancel(
+        call: MethodCall,
+        result: MethodChannel.Result,
+    ) {
         val taskId: String = call.requireArgument("task_id")
+        val task = taskDao!!.loadTask(taskId)
+        taskDao!!.markTaskCanceledByUser(taskId)
         WorkManager.getInstance(requireContext()).cancelWorkById(UUID.fromString(taskId))
+        if (task != null && task.status == DownloadStatus.ENQUEUED) {
+            sendUpdateProgress(taskId, DownloadStatus.CANCELED, -1)
+        }
         result.success(null)
     }
 
     private fun cancelAll(result: MethodChannel.Result) {
+        val enqueuedTasks = taskDao!!.loadEnqueuedTasks()
+        taskDao!!.markAllActiveTasksCanceledByUser()
         WorkManager.getInstance(requireContext()).cancelAllWorkByTag(TAG)
+        for (task in enqueuedTasks) {
+            sendUpdateProgress(task.taskId, DownloadStatus.CANCELED, -1)
+        }
         result.success(null)
     }
 
-    private fun pause(call: MethodCall, result: MethodChannel.Result) {
+    private fun pause(
+        call: MethodCall,
+        result: MethodChannel.Result,
+    ) {
         val taskId: String = call.requireArgument("task_id")
-        // mark the current task is cancelled to process pause request
-        // the worker will depends on this flag to prepare data for resume request
-        taskDao!!.updateTask(taskId, true)
+        // mark the current task as paused by user so the worker preserves partial data
+        taskDao!!.markTaskPausedByUser(taskId)
         // cancel running task, this method causes WorkManager.isStopped() turning true and the download loop will be stopped
         WorkManager.getInstance(requireContext()).cancelWorkById(UUID.fromString(taskId))
         result.success(null)
     }
 
-    private fun resume(call: MethodCall, result: MethodChannel.Result) {
+    private fun resume(
+        call: MethodCall,
+        result: MethodChannel.Result,
+    ) {
         val taskId: String = call.requireArgument("task_id")
         val task = taskDao!!.loadTask(taskId)
         val requiresStorageNotLow: Boolean = call.requireArgument("requires_storage_not_low")
         var timeout: Int = call.requireArgument("timeout")
         if (task != null) {
             if (task.status == DownloadStatus.PAUSED) {
-                var filename = task.filename
-                if (filename == null) {
-                    filename = task.url.substring(task.url.lastIndexOf("/") + 1, task.url.length)
-                }
-                val partialFilePath = task.savedDir + File.separator + filename
-                val partialFile = File(partialFilePath)
-                if (partialFile.exists()) {
-                    val request: WorkRequest = buildRequest(
-                        task.url,
-                        task.savedDir,
-                        task.filename,
-                        task.headers,
-                        task.showNotification,
-                        task.openFileFromNotification,
-                        true,
-                        requiresStorageNotLow,
-                        task.saveInPublicStorage,
-                        timeout,
-                        allowCellular = task.allowCellular
-                    )
+                val partial = DownloadStorageHelper.findPartialDownload(requireContext(), task)
+                if (partial != null) {
+                    val request: WorkRequest =
+                        buildRequest(
+                            task.url,
+                            task.savedDir,
+                            task.filename,
+                            task.headers,
+                            task.showNotification,
+                            task.openFileFromNotification,
+                            true,
+                            requiresStorageNotLow,
+                            task.saveInPublicStorage,
+                            timeout,
+                            allowCellular = task.allowCellular,
+                        )
                     val newTaskId: String = request.id.toString()
                     result.success(newTaskId)
                     sendUpdateProgress(newTaskId, DownloadStatus.RUNNING, task.progress)
@@ -324,37 +428,49 @@ class FlutterDownloaderPlugin : MethodChannel.MethodCallHandler, FlutterPlugin {
                         newTaskId,
                         DownloadStatus.RUNNING,
                         task.progress,
-                        false
+                        false,
                     )
                     WorkManager.getInstance(requireContext()).enqueue(request)
                 } else {
                     taskDao!!.updateTask(taskId, false)
                     result.error(
-                        invalidData,
+                        INVALID_DATA,
                         "not found partial downloaded data, this task cannot be resumed",
-                        null
+                        null,
                     )
                 }
             } else {
-                result.error(invalidStatus, "only paused task can be resumed", null)
+                result.error(INVALID_STATUS, "only paused task can be resumed", null)
             }
         } else {
-            result.error(invalidTaskId, "not found task corresponding to given task id", null)
+            result.error(INVALID_TASK_ID, "not found task corresponding to given task id", null)
         }
     }
 
-    private fun retry(call: MethodCall, result: MethodChannel.Result) {
+    private fun retry(
+        call: MethodCall,
+        result: MethodChannel.Result,
+    ) {
         val taskId: String = call.requireArgument("task_id")
         val task = taskDao!!.loadTask(taskId)
         val requiresStorageNotLow: Boolean = call.requireArgument("requires_storage_not_low")
         var timeout: Int = call.requireArgument("timeout")
         if (task != null) {
             if (task.status == DownloadStatus.FAILED || task.status == DownloadStatus.CANCELED) {
-                val request: WorkRequest = buildRequest(
-                    task.url, task.savedDir, task.filename,
-                    task.headers, task.showNotification, task.openFileFromNotification,
-                    false, requiresStorageNotLow, task.saveInPublicStorage, timeout, allowCellular = task.allowCellular
-                )
+                val request: WorkRequest =
+                    buildRequest(
+                        task.url,
+                        task.savedDir,
+                        task.filename,
+                        task.headers,
+                        task.showNotification,
+                        task.openFileFromNotification,
+                        false,
+                        requiresStorageNotLow,
+                        task.saveInPublicStorage,
+                        timeout,
+                        allowCellular = task.allowCellular,
+                    )
                 val newTaskId: String = request.id.toString()
                 result.success(newTaskId)
                 sendUpdateProgress(newTaskId, DownloadStatus.ENQUEUED, task.progress)
@@ -363,27 +479,31 @@ class FlutterDownloaderPlugin : MethodChannel.MethodCallHandler, FlutterPlugin {
                     newTaskId,
                     DownloadStatus.ENQUEUED,
                     task.progress,
-                    false
+                    false,
+                    clearPublicUri = true,
                 )
                 WorkManager.getInstance(requireContext()).enqueue(request)
             } else {
-                result.error(invalidStatus, "only failed and canceled task can be retried", null)
+                result.error(INVALID_STATUS, "only failed and canceled task can be retried", null)
             }
         } else {
-            result.error(invalidTaskId, "not found task corresponding to given task id", null)
+            result.error(INVALID_TASK_ID, "not found task corresponding to given task id", null)
         }
     }
 
-    private fun open(call: MethodCall, result: MethodChannel.Result) {
+    private fun open(
+        call: MethodCall,
+        result: MethodChannel.Result,
+    ) {
         val taskId: String = call.requireArgument("task_id")
         val task = taskDao!!.loadTask(taskId)
         if (task == null) {
-            result.error(invalidTaskId, "not found task with id $taskId", null)
+            result.error(INVALID_TASK_ID, "not found task with id $taskId", null)
             return
         }
 
         if (task.status != DownloadStatus.COMPLETE) {
-            result.error(invalidStatus, "only completed tasks can be opened", null)
+            result.error(INVALID_STATUS, "only completed tasks can be opened", null)
             return
         }
 
@@ -404,7 +524,10 @@ class FlutterDownloaderPlugin : MethodChannel.MethodCallHandler, FlutterPlugin {
         }
     }
 
-    private fun remove(call: MethodCall, result: MethodChannel.Result) {
+    private fun remove(
+        call: MethodCall,
+        result: MethodChannel.Result,
+    ) {
         val taskId: String = call.requireArgument("task_id")
         val shouldDeleteContent: Boolean = call.requireArgument("should_delete_content")
         val task = taskDao!!.loadTask(taskId)
@@ -413,6 +536,16 @@ class FlutterDownloaderPlugin : MethodChannel.MethodCallHandler, FlutterPlugin {
                 WorkManager.getInstance(requireContext()).cancelWorkById(UUID.fromString(taskId))
             }
             if (shouldDeleteContent) {
+                if (!task.publicUri.isNullOrBlank()) {
+                    try {
+                        DownloadStorageHelper.deletePublicUriQuietly(
+                            requireContext(),
+                            Uri.parse(task.publicUri),
+                        )
+                    } catch (e: SecurityException) {
+                        Log.d("FlutterDownloader", "Failed to delete public URI in MediaStore: ${e.message}")
+                    }
+                }
                 var filename = task.filename
                 if (filename == null) {
                     filename = task.url.substring(task.url.lastIndexOf("/") + 1, task.url.length)
@@ -425,7 +558,7 @@ class FlutterDownloaderPlugin : MethodChannel.MethodCallHandler, FlutterPlugin {
                     } catch (e: SecurityException) {
                         Log.d(
                             "FlutterDownloader",
-                            "Failed to delete file in media store, will fall back to normal delete()"
+                            "Failed to delete file in media store, will fall back to normal delete()",
                         )
                     }
                     tempFile.delete()
@@ -435,7 +568,7 @@ class FlutterDownloaderPlugin : MethodChannel.MethodCallHandler, FlutterPlugin {
             NotificationManagerCompat.from(requireContext()).cancel(task.primaryId)
             result.success(null)
         } else {
-            result.error(invalidTaskId, "not found task corresponding to given task id", null)
+            result.error(INVALID_TASK_ID, "not found task corresponding to given task id", null)
         }
     }
 
@@ -480,6 +613,7 @@ class FlutterDownloaderPlugin : MethodChannel.MethodCallHandler, FlutterPlugin {
     companion object {
         private const val CHANNEL = "vn.hunghd/downloader"
         private const val TAG = "flutter_download_task"
+        private const val STALE_TASK_GRACE_MS = 5000L
         const val SHARED_PREFERENCES_KEY = "vn.hunghd.downloader.pref"
         const val CALLBACK_DISPATCHER_HANDLE_KEY = "callback_dispatcher_handle_key"
         const val CALLBACK_HANDLE_KEY = "callback_handle_key"

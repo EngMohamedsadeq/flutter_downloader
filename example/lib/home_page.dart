@@ -3,6 +3,8 @@ import 'dart:isolate';
 import 'dart:ui';
 
 import 'package:device_info_plus/device_info_plus.dart';
+// Uses material.dart because material_ui requires adding an extra dependency.
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_downloader_compat/flutter_downloader_compat.dart';
 import 'package:flutter_downloader_example/data.dart';
@@ -25,7 +27,7 @@ void downloadCallback(
       ?.send([id, status, progress]);
 }
 
-class MyHomePage extends StatefulWidget with WidgetsBindingObserver {
+class MyHomePage extends StatefulWidget {
   const MyHomePage({super.key, required this.title, required this.platform});
 
   final TargetPlatform? platform;
@@ -36,7 +38,7 @@ class MyHomePage extends StatefulWidget with WidgetsBindingObserver {
   _MyHomePageState createState() => _MyHomePageState();
 }
 
-class _MyHomePageState extends State<MyHomePage> {
+class _MyHomePageState extends State<MyHomePage> with WidgetsBindingObserver {
   List<TaskInfo>? _tasks;
   late List<ItemHolder> _items;
   late bool _showContent;
@@ -49,6 +51,7 @@ class _MyHomePageState extends State<MyHomePage> {
   void initState() {
     super.initState();
 
+    WidgetsBinding.instance.addObserver(this);
     _bindBackgroundIsolate();
 
     FlutterDownloader.registerCallback(downloadCallback, step: 1);
@@ -56,14 +59,23 @@ class _MyHomePageState extends State<MyHomePage> {
     _showContent = false;
     _permissionReady = false;
     _saveInPublicStorage = false;
+    _localPath = '';
 
     _prepare();
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _unbindBackgroundIsolate();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _showContent) {
+      _prepare();
+    }
   }
 
   void _bindBackgroundIsolate() {
@@ -112,16 +124,19 @@ class _MyHomePageState extends State<MyHomePage> {
     return ListView(
       padding: const EdgeInsets.symmetric(vertical: 16),
       children: [
-        Row(
-          children: [
-            Checkbox(
-              value: _saveInPublicStorage,
-              onChanged: (newValue) {
-                setState(() => _saveInPublicStorage = newValue ?? false);
-              },
-            ),
-            const Text('Save in public storage'),
-          ],
+        SwitchListTile(
+          value: _saveInPublicStorage,
+          onChanged: (newValue) {
+            setState(() => _saveInPublicStorage = newValue);
+          },
+          title: const Text('Save in public storage'),
+          subtitle: Text(
+            _saveInPublicStorage
+                ? 'Public Downloads (MediaStore on Android 10+)'
+                : 'Private app storage (${_localPath.isEmpty ? '...' : _localPath})',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
         ),
         ..._items.map(
           (item) {
@@ -162,14 +177,15 @@ class _MyHomePageState extends State<MyHomePage> {
                   _pauseDownload(task);
                 } else if (task.status == DownloadTaskStatus.paused) {
                   _resumeDownload(task);
-                } else if (task.status == DownloadTaskStatus.complete ||
-                    task.status == DownloadTaskStatus.canceled) {
+                } else if (task.status == DownloadTaskStatus.complete) {
                   _delete(task);
-                } else if (task.status == DownloadTaskStatus.failed) {
+                } else if (task.status == DownloadTaskStatus.failed ||
+                    task.status == DownloadTaskStatus.canceled) {
                   _retryDownload(task);
                 }
               },
-              onCancel: _delete,
+              onCancel: _cancelDownload,
+              onDelete: _delete,
             );
           },
         ),
@@ -239,6 +255,18 @@ class _MyHomePageState extends State<MyHomePage> {
 
   Future<void> _pauseDownload(TaskInfo task) async {
     await FlutterDownloader.pause(taskId: task.taskId!);
+  }
+
+  Future<void> _cancelDownload(TaskInfo task) async {
+    await FlutterDownloader.cancel(taskId: task.taskId!);
+  }
+
+  Future<void> _cancelAllDownloads() async {
+    await FlutterDownloader.cancelAll();
+    if (!mounted) {
+      return;
+    }
+    await _prepare();
   }
 
   Future<void> _resumeDownload(TaskInfo task) async {
@@ -406,6 +434,16 @@ class _MyHomePageState extends State<MyHomePage> {
       appBar: AppBar(
         title: Text(widget.title),
         actions: [
+          IconButton(
+            onPressed: _prepare,
+            icon: const Icon(Icons.refresh),
+            tooltip: 'Reload tasks',
+          ),
+          IconButton(
+            onPressed: _cancelAllDownloads,
+            icon: const Icon(Icons.cancel_presentation),
+            tooltip: 'Cancel all active tasks',
+          ),
           if (Platform.isIOS)
             PopupMenuButton<Function>(
               icon: const Icon(Icons.more_vert, color: Colors.white),

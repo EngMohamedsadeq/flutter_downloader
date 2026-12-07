@@ -1,3 +1,5 @@
+// Uses material.dart because material_ui requires adding an extra dependency.
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_downloader_compat/flutter_downloader_compat.dart';
 import 'package:flutter_downloader_example/home_page.dart';
@@ -9,12 +11,14 @@ class DownloadListItem extends StatelessWidget {
     this.onTap,
     this.onActionTap,
     this.onCancel,
+    this.onDelete,
   });
 
   final ItemHolder? data;
   final void Function(TaskInfo?)? onTap;
   final void Function(TaskInfo)? onActionTap;
   final void Function(TaskInfo)? onCancel;
+  final void Function(TaskInfo)? onDelete;
 
   Widget? _buildTrailing(TaskInfo task) {
     if (task.status == DownloadTaskStatus.undefined) {
@@ -24,6 +28,20 @@ class DownloadListItem extends StatelessWidget {
         icon: const Icon(Icons.file_download),
         tooltip: 'Start',
       );
+    } else if (task.status == DownloadTaskStatus.enqueued) {
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Text('Pending', style: TextStyle(color: Colors.orange)),
+          if (onCancel != null)
+            IconButton(
+              onPressed: () => onCancel?.call(task),
+              constraints: const BoxConstraints(minHeight: 32, minWidth: 32),
+              icon: const Icon(Icons.cancel, color: Colors.red),
+              tooltip: 'Cancel',
+            ),
+        ],
+      );
     } else if (task.status == DownloadTaskStatus.running) {
       return Row(
         mainAxisSize: MainAxisSize.min,
@@ -32,9 +50,16 @@ class DownloadListItem extends StatelessWidget {
           IconButton(
             onPressed: () => onActionTap?.call(task),
             constraints: const BoxConstraints(minHeight: 32, minWidth: 32),
-            icon: const Icon(Icons.pause, color: Colors.yellow),
+            icon: const Icon(Icons.pause, color: Colors.orange),
             tooltip: 'Pause',
           ),
+          if (onCancel != null)
+            IconButton(
+              onPressed: () => onCancel?.call(task),
+              constraints: const BoxConstraints(minHeight: 32, minWidth: 32),
+              icon: const Icon(Icons.cancel, color: Colors.red),
+              tooltip: 'Cancel',
+            ),
         ],
       );
     } else if (task.status == DownloadTaskStatus.paused) {
@@ -48,12 +73,12 @@ class DownloadListItem extends StatelessWidget {
             icon: const Icon(Icons.play_arrow, color: Colors.green),
             tooltip: 'Resume',
           ),
-          if (onCancel != null)
+          if (onDelete != null)
             IconButton(
-              onPressed: () => onCancel?.call(task),
+              onPressed: () => onDelete?.call(task),
               constraints: const BoxConstraints(minHeight: 32, minWidth: 32),
-              icon: const Icon(Icons.cancel, color: Colors.red),
-              tooltip: 'Cancel',
+              icon: const Icon(Icons.delete, color: Colors.red),
+              tooltip: 'Delete',
             ),
         ],
       );
@@ -77,12 +102,18 @@ class DownloadListItem extends StatelessWidget {
         mainAxisAlignment: MainAxisAlignment.end,
         children: [
           const Text('Canceled', style: TextStyle(color: Colors.red)),
-          if (onActionTap != null)
+          IconButton(
+            onPressed: () => onActionTap?.call(task),
+            constraints: const BoxConstraints(minHeight: 32, minWidth: 32),
+            icon: const Icon(Icons.refresh, color: Colors.green),
+            tooltip: 'Retry',
+          ),
+          if (onDelete != null)
             IconButton(
-              onPressed: () => onActionTap?.call(task),
+              onPressed: () => onDelete?.call(task),
               constraints: const BoxConstraints(minHeight: 32, minWidth: 32),
-              icon: const Icon(Icons.cancel),
-              tooltip: 'Cancel',
+              icon: const Icon(Icons.delete),
+              tooltip: 'Delete',
             ),
         ],
       );
@@ -96,12 +127,17 @@ class DownloadListItem extends StatelessWidget {
             onPressed: () => onActionTap?.call(task),
             constraints: const BoxConstraints(minHeight: 32, minWidth: 32),
             icon: const Icon(Icons.refresh, color: Colors.green),
-            tooltip: 'Refresh',
+            tooltip: 'Retry',
           ),
+          if (onDelete != null)
+            IconButton(
+              onPressed: () => onDelete?.call(task),
+              constraints: const BoxConstraints(minHeight: 32, minWidth: 32),
+              icon: const Icon(Icons.delete),
+              tooltip: 'Delete',
+            ),
         ],
       );
-    } else if (task.status == DownloadTaskStatus.enqueued) {
-      return const Text('Pending', style: TextStyle(color: Colors.orange));
     } else {
       return null;
     }
