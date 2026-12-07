@@ -30,11 +30,16 @@ and public API.
 - Java 17 and Kotlin JVM 17 compilation targets.
 - Updated `ktlint-gradle` to `14.2.0`.
 - Minimum Flutter SDK requirement of `3.44.0`.
+- Bundled R8/ProGuard consumer rules (`WorkManager` / `RoomDatabase`) for Android release builds.
+- Preserved partial files and resume support across app-specific storage and `MediaStore` public Downloads on Android 10+.
+- Improved background isolate callback initialization and concurrent task delivery.
 
 The original plugin classes, download mechanisms, database structure,
 notification resources, and native platform identifiers are retained.
 
 Android build compatibility has been tested in the development environment.
+Bundled `consumerProguardFiles` rules protect WorkManager's `WorkDatabase`
+under R8 full mode in release builds without manual ProGuard edits.
 The AGP 8 compatibility configuration and iOS integration require additional
 testing for this release.
 
@@ -70,7 +75,7 @@ Add the package to your `pubspec.yaml`:
 
 ```yaml
 dependencies:
-  flutter_downloader_compat: ^1.0.0
+  flutter_downloader_compat: ^1.0.2
 ```
 
 Or install it using:
@@ -96,7 +101,7 @@ flutter_downloader: ^1.12.1
 Replace it with:
 
 ```yaml
-flutter_downloader_compat: ^1.0.0
+flutter_downloader_compat: ^1.0.2
 ```
 
 Update your Dart imports:
@@ -142,14 +147,26 @@ Security recommendations:
 
 This package has not undergone an independent security audit.
 
-## Android storage considerations
+## Android storage and background considerations
 
-Android 11 introduced changes to external storage access and scoped storage.
+Android 10 and 11 introduced scoped storage restrictions for shared external
+directories.
 
-The original implementation may have limitations when accessing or saving
-files in certain storage locations on newer Android versions.
+- Setting `saveInPublicStorage: true` on Android 10+ writes downloads into the
+  public Downloads collection via `MediaStore` instead of raw filesystem paths.
+- Repeated downloads with the same filename automatically generate unique names
+  (such as `file (1).jpg`) without overwriting existing files.
+- Partial downloads can be resumed in both app-specific storage and
+  `MediaStore` public Downloads when the server supports HTTP `Range` requests
+  (`206 Partial Content`).
+- If Android or `WorkManager` stops an active download in the background (for
+  example when removing the app from Recents), explicit user `cancel`/`cancelAll`
+  is distinguished from system interruption so partial data and progress are
+  preserved and can be resumed via `FlutterDownloader.resume()` when reopening
+  the app. Note that system **Force Stop** or strict OEM battery restrictions
+  still prevent background execution by Android design.
 
-For historical discussions about storage improvements, see the original
+For historical discussions about original storage changes, see the
 [upstream pull request](https://github.com/fluttercommunity/flutter_downloader/pull/550).
 
 ## iOS integration
@@ -672,7 +689,7 @@ task identifier.
 
 Update your application's task tracking to use the new identifier.
 
-### Retry a failed task
+### Retry a failed or canceled task
 
 ```dart
 final newTaskId = await FlutterDownloader.retry(
@@ -680,7 +697,7 @@ final newTaskId = await FlutterDownloader.retry(
 );
 ```
 
-Retrying a failed download may return a new task identifier.
+Retrying a failed or canceled download may return a new task identifier.
 
 ### Remove a task
 

@@ -1,6 +1,17 @@
 
 # Changelog
 
+## 1.0.2
+
+- Fix Android release crash in `FlutterDownloaderInitializer` under R8 full mode (`WorkDatabase` / `RoomDatabase`) by bundling `consumerProguardFiles` (`android/consumer-rules.pro`) (#1028).
+- Fix background isolate (`backgroundFlutterEngine` and `backgroundChannel`) initialization, queuing, and callback delivery for concurrent downloads, and preserve callback handle and step configuration (#992, #1000).
+- Update `@pragma('vm:entry-point')` usage in the example app and documentation for Flutter 3.29+ / Dart 3.7+.
+- Distinguish explicit user cancellations (`cancel` / `cancelAll`) and pauses (`pause`) from OS/WorkManager interruptions (#993).
+- Preserve partial files and download progress when tasks are stopped by the system, reconcile finished/cancelled WorkManager tasks in `loadTasks()` and `loadTasksWithRawQuery()`, and avoid relying solely on `Result.retry()`.
+- Support resuming partial downloads stored via `MediaStore` (`saveInPublicStorage`) on Android 10+ as well as app-specific storage, and handle servers replying `HTTP 200` instead of `206 Partial Content` cleanly on resume.
+- Upgrade internal SQLite task schema to version `5` (`public_uri`, `paused_by_user`, `canceled_by_user`) using safe column checks to preserve existing users' task records.
+- Update the example app with working HTTPS Range-capable sample URLs, `SwitchListTile` public/private storage toggle, `Cancel` / `Cancel All` / `Reload` / `Retry` / `Delete` actions, lifecycle sync, and resolved `ktlint` and `flutter analyze` issues.
+
 ## 1.0.1
 
 - Fix duplicate filename conflicts on Android.
