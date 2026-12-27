@@ -1,6 +1,10 @@
 
 # Changelog
 
+## 1.0.3
+
+- Rename `example/example.md` to `example/README.md` to improve documentation display in the pub.dev Example tab.
+
 ## 1.0.2
 
 - Fix Android release crash in `FlutterDownloaderInitializer` under R8 full mode (`WorkDatabase` / `RoomDatabase`) by bundling `consumerProguardFiles` (`android/consumer-rules.pro`) (#1028).
